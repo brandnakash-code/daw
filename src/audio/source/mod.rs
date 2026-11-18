@@ -1,0 +1,23 @@
+mod oscillator;
+use std::fmt::Debug;
+
+pub use oscillator::*;
+
+use crate::audio::Frequency;
+use crate::audio::Sample;
+
+/// An command sent to the underlying [`AudioSource`].
+#[derive(Debug, Clone, Copy)]
+pub enum SourceCommand {
+    /// Sets the frequency of an [`Oscillator`].
+    SetFrequency(Frequency),
+}
+
+/// Represents anything that produces audio.
+pub trait AudioSource: Send + 'static + Debug {
+    /// The next sample returned by an [`AudioSource`]
+    fn next_sample(&mut self) -> Sample;
+
+    /// A command to be handled by the [`AudioSource`]
+    fn handle_command(&mut self, cmd: SourceCommand);
+}
