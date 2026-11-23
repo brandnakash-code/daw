@@ -109,7 +109,7 @@ impl AudioEngine {
 
         self.cmd_tx
             .push(TrackMsg::track(id, handle, cmd))
-            .map_err(CommandSendFailure::from);
+            .map_err(CommandSendFailure::from)?;
 
         Ok(id)
     }

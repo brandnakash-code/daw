@@ -1,4 +1,5 @@
-use daw::gui::*;
+use daw::gui::AppState;
+use daw::gui::{update, view};
 
 use iced::Theme::KanagawaDragon;
 

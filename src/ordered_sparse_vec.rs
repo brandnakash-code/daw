@@ -5,6 +5,12 @@ pub struct OrderedSparseVec<T> {
     next: usize,
 }
 
+impl<T> Default for OrderedSparseVec<T> {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
 impl<T> OrderedSparseVec<T> {
     pub fn new() -> Self {
         Self {
@@ -24,11 +30,7 @@ impl<T> OrderedSparseVec<T> {
         let free = self.next;
         self.next += 1;
 
-        debug_assert!(
-            self.entries
-                .last()
-                .map_or(true, |(last_k, _)| free > *last_k)
-        );
+        debug_assert!(self.entries.last().is_none_or(|(last_k, _)| free > *last_k));
 
         self.entries.push((free, item));
     }
@@ -45,6 +47,14 @@ impl<T> OrderedSparseVec<T> {
             .binary_search_by(|(k, _)| k.cmp(&index))
             .ok()
             .map(|idx| &mut self.entries[idx].1)
+    }
+
+    pub fn iter(&self) -> impl Iterator<Item = (usize, &T)> {
+        self.entries.iter().map(|(index, item)| (*index, item))
+    }
+
+    pub fn iter_mut(&mut self) -> impl Iterator<Item = (usize, &mut T)> {
+        self.entries.iter_mut().map(|(index, item)| (*index, item))
     }
 }
 
