@@ -9,7 +9,7 @@ use crate::audio::track::{
     EngineResponse, EngineResponseInner, TrackCommand, TrackHandle, TrackMsg,
 };
 use crate::audio::{AudioEngine, Track, source::Oscillator};
-use crate::control::{GuiTrack, TrackState, percent_to_db};
+use crate::gui::gui_track::{GuiTrack, TrackState, percent_to_db};
 use crate::ordered_sparse_vec::OrderedSparseVec;
 
 #[derive(Debug, Clone, Copy)]
