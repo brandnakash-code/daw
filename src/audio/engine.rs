@@ -117,7 +117,7 @@ impl AudioEngine {
     pub fn send_track(&mut self, track: Track) -> Result<Id, CommandSendFailure> {
         let id = self.next_id();
         self.cmd_tx
-            .push(TrackMsg::add_track(id, track))
+            .push(TrackMsg::add(id, track))
             .map_err(CommandSendFailure::from)?;
 
         Ok(id)

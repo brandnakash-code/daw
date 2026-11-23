@@ -60,6 +60,7 @@ impl Track {
 
     pub fn handle_command(&mut self, cmd: TrackCommand) {
         use TrackCommand::{SetVolume, Source};
+
         match cmd {
             Source(source_cmd) => self.source.handle_command(source_cmd),
             SetVolume(volume) => {
@@ -88,7 +89,7 @@ enum TrackMsgInner {
 impl Display for TrackMsgInner {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         match self {
-            Self::Track(..) => write!(f, "send the command",),
+            Self::Track(..) => write!(f, "send a command",),
             Self::AddTrack(_) => write!(f, "add a track"),
             Self::RemoveTrack(_) => write!(f, "remove a track"),
         }
@@ -115,14 +116,14 @@ impl TrackMsg {
         }
     }
 
-    pub fn add_track(id: u64, track: Track) -> Self {
+    pub fn add(id: u64, track: Track) -> Self {
         Self {
             id,
             msg: TrackMsgInner::AddTrack(track),
         }
     }
 
-    pub fn remove_track(id: u64, handle: TrackHandle) -> Self {
+    pub fn remove(id: u64, handle: TrackHandle) -> Self {
         Self {
             id,
             msg: TrackMsgInner::RemoveTrack(handle),
@@ -132,8 +133,8 @@ impl TrackMsg {
 
 #[derive(Debug)]
 pub enum EngineResponseInner {
-    TrackAdded(TrackHandle),
-    TrackRemoved(Track),
+    TrackAdd(TrackHandle),
+    TrackRemove(Track),
     TrackReject(RejectError),
     HandleReject(HandleError),
 }
@@ -158,17 +159,17 @@ impl EngineResponse {
         }
     }
 
-    fn track_added(id: u64, handle: TrackHandle) -> Self {
+    fn track_add(id: u64, handle: TrackHandle) -> Self {
         Self {
             id,
-            response: EngineResponseInner::TrackAdded(handle),
+            response: EngineResponseInner::TrackAdd(handle),
         }
     }
 
-    fn track_removed(id: u64, track: Track) -> Self {
+    fn track_remove(id: u64, track: Track) -> Self {
         Self {
             id,
-            response: EngineResponseInner::TrackRemoved(track),
+            response: EngineResponseInner::TrackRemove(track),
         }
     }
 
@@ -216,12 +217,14 @@ impl TrackManager {
         {
             i += 1;
             let id = cmd.id;
+
             match cmd.msg {
                 Track(handle, track_cmd) => {
                     if let Err(err) = self.tracks.handle_command(handle, track_cmd) {
                         self.send_or_pend(EngineResponse::handle_reject(id, err));
                     }
                 }
+
                 AddTrack(track) => match self.tracks.insert(track) {
                     Err(track) => {
                         if let Pending = self.send_or_pend(EngineResponse::track_reject(
@@ -231,17 +234,19 @@ impl TrackManager {
                             return;
                         }
                     }
+
                     Ok(response) => {
                         if let Pending =
-                            self.send_or_pend(EngineResponse::track_added(cmd.id, response))
+                            self.send_or_pend(EngineResponse::track_add(cmd.id, response))
                         {
                             return;
                         }
                     }
                 },
+
                 RemoveTrack(handle) => {
                     if let Ok(track) = self.tracks.remove(handle)
-                        && let Pending = self.send_or_pend(EngineResponse::track_removed(id, track))
+                        && let Pending = self.send_or_pend(EngineResponse::track_remove(id, track))
                     {
                         return;
                     }

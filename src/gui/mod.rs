@@ -17,9 +17,11 @@ use iced::{Element, Task, window};
 
 use crate::audio::commands::TrackMsg;
 use crate::audio::source::Oscillator;
-use crate::audio::track::TrackCommand::{self, SetVolume};
+use crate::audio::track::TrackCommand;
 use crate::audio::track::{EngineResponse, TrackHandle};
 use crate::audio::{AudioEngine, CommandSendFailure, Track};
+
+use crate::ordered_sparse_vec::OrderedSparseVec;
 
 #[derive(Debug, Clone, Copy)]
 enum Message {
@@ -29,7 +31,7 @@ enum Message {
 }
 
 pub struct AppState {
-    tracks: TrackMap,
+    tracks: OrderedSparseVec<GuiTrack>,
     engine: AudioEngine,
     _stream: &'static mut Stream,
     received: Vec<EngineResponse>,
@@ -42,7 +44,7 @@ impl Default for AppState {
         let _stream: &'static mut Stream = engine.run().expect("Failed to start stream");
 
         Self {
-            tracks: TrackMap::with_capacity(256),
+            tracks: OrderedSparseVec::with_capacity(256),
             engine,
             _stream,
             received: Vec::with_capacity(256),
@@ -54,7 +56,8 @@ impl Default for AppState {
 impl AppState {
     fn add_track(&mut self, track: Track, name: String) -> Task<Message> {
         let id = self.engine.send_track(track).unwrap();
-        self.tracks.push(name, id);
+        let track = GuiTrack::new(id, name);
+        self.tracks.push(track);
         Task::none()
     }
 
@@ -68,7 +71,8 @@ impl AppState {
                     self.pending.push_back((handle, msg));
                 }
             }
-            TrackState::Uninit(id) => {
+            
+            TrackState::Uninit(_) => {
                 track.;
             }
         }
@@ -84,7 +88,7 @@ impl AppState {
     }
 
     fn set_volume(&mut self, index: usize, volume: i32) -> Task<Message> {
-        let track: &mut TrackDisplay = &mut self.tracks[index];
+        let track: &mut GuiTrack = &mut self.tracks[index];
         track.set_volume(volume);
 
         let volume = percent_to_db(volume, -60.0);
@@ -131,7 +135,7 @@ pub fn update(state: &mut AppState, message: Message) -> Task<Message> {
 
     while let Some(response) = state.received.pop() {
         match response.unpack() {
-            (id, TrackAdded(handle)) => state.uninit_tracks.insert(id, v),
+            (id, TrackAdd(handle)) => state.uninit_tracks.insert(id, v),
         }
     }
     match message {

@@ -21,7 +21,7 @@ fn test_audio() {
     }
 
     println!("Got handle!");
-    let EngineResponseInner::TrackAdded(handle) = responses[0].response() else {
+    let EngineResponseInner::TrackAdd(handle) = responses[0].response() else {
         panic!("Invariant!");
     };
     let handle = *handle;
