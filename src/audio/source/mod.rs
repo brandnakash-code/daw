@@ -1,7 +1,8 @@
 mod oscillator;
-use std::fmt::Debug;
 
 pub use oscillator::*;
+
+use std::fmt::Debug;
 
 use crate::audio::Frequency;
 use crate::audio::Sample;

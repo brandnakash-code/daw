@@ -6,13 +6,13 @@ pub enum TrackState {
     Uninit(u64, Vec<TrackCommand>),
 }
 
-pub struct GuiTrack {
+pub struct Track {
     state: TrackState,
     volume: i32,
     name: String,
 }
 
-impl GuiTrack {
+impl Track {
     pub fn new(id: u64, name: String) -> Self {
         Self {
             state: TrackState::Uninit(id, Vec::new()),

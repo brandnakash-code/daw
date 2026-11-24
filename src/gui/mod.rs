@@ -1,6 +1,8 @@
 mod appstate;
-mod gui_track;
+mod track;
+
 pub use appstate::*;
+pub use track::Track;
 
 use iced::Length::Fill;
 use iced::alignment::Horizontal::Left;

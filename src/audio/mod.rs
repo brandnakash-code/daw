@@ -16,5 +16,4 @@ pub type Sample = f32;
 pub type Gain = f32;
 pub type Frequency = f32;
 pub type SampleRate = f32;
-
-type Id = u64;
+pub type Id = u64;

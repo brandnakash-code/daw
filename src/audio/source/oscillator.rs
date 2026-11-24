@@ -46,3 +46,23 @@ impl Oscillator {
         self.frequency = frequency;
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn oscillator() {
+        let mut oscillator = Oscillator::new(440.0, 1.0);
+
+        assert_eq!(oscillator.frequency, 440.0);
+        assert_eq!(oscillator.phase, 0.0);
+        assert_eq!(oscillator.sample_rate, 1.0);
+
+        oscillator.set_frequency(880.0);
+        assert_eq!(oscillator.frequency, 880.0);
+
+        oscillator.handle_command(SourceCommand::SetFrequency(440.0));
+        assert_eq!(oscillator.frequency, 440.0);
+    }
+}

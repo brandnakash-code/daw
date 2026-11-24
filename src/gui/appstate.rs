@@ -9,7 +9,8 @@ use crate::audio::track::{
     EngineResponse, EngineResponseInner, TrackCommand, TrackHandle, TrackMsg,
 };
 use crate::audio::{AudioEngine, Track, source::Oscillator};
-use crate::gui::gui_track::{GuiTrack, TrackState, percent_to_db};
+use crate::gui;
+use crate::gui::track::{TrackState, percent_to_db};
 use crate::ordered_sparse_vec::OrderedSparseVec;
 
 #[derive(Debug, Clone, Copy)]
@@ -20,7 +21,7 @@ pub enum Message {
 }
 
 pub struct AppState {
-    pub(crate) tracks: OrderedSparseVec<GuiTrack>,
+    pub(crate) tracks: OrderedSparseVec<gui::Track>,
     engine: AudioEngine,
     _stream: &'static mut Stream,
     received: Vec<EngineResponse>,
@@ -45,7 +46,7 @@ impl Default for AppState {
 impl AppState {
     pub fn add_track(&mut self, track: Track, name: String) -> Task<Message> {
         let id = self.engine.send_track(track).unwrap();
-        let track = GuiTrack::new(id, name);
+        let track = gui::Track::new(id, name);
         self.tracks.push(track);
         Task::none()
     }
@@ -79,7 +80,7 @@ impl AppState {
     }
 
     pub fn set_volume(&mut self, index: usize, volume: i32) -> Task<Message> {
-        let track: &mut GuiTrack = &mut self.tracks[index];
+        let track = &mut self.tracks[index];
         track.set_volume(volume);
 
         let volume = percent_to_db(volume, -60.0);
