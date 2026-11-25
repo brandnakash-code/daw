@@ -8,9 +8,9 @@ use crate::audio::error::CommandSendError;
 use crate::audio::prelude::*;
 use crate::audio::source::Oscillator;
 
+use crate::collections::OrderedVec;
 use crate::gui;
 use crate::gui::track::{TrackState, percent_to_db};
-use crate::ordered_vec::OrderedVec;
 
 /// The [`iced`] message describing an interaction.
 #[derive(Debug, Clone, Copy)]

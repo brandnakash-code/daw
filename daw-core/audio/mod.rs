@@ -37,7 +37,7 @@ pub mod error {
     //! Quick access to audio errors.
 
     pub use crate::audio::engine::{CommandSendError, EngineError};
-    pub use crate::gen_sparse_vec::HandleError;
+    pub use crate::collections::HandleError;
 }
 
 pub mod engine;
