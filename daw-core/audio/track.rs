@@ -8,7 +8,7 @@ use crate::audio::commands::SourceCommand;
 use crate::audio::error::HandleError;
 use crate::audio::prelude::*;
 
-use crate::gen_sparse_vec::GenHandle;
+use crate::collections::GenHandle;
 /// An alias for a [`GenHandle`] for a [`Track`] in a [`TrackPool`].
 pub type TrackHandle = GenHandle;
 
@@ -218,7 +218,7 @@ impl TrackManager {
     }
 }
 
-use crate::gen_sparse_vec::GenSparseVec;
+use crate::collections::GenSparseVec;
 /// Contains all the tracks using a [`GenSparseVec`].
 pub struct TrackPool {
     tracks: GenSparseVec<Track>,
@@ -230,7 +230,7 @@ impl TrackPool {
     #[must_use]
     pub fn new(capacity: usize) -> Self {
         Self {
-            tracks: crate::gen_sparse_vec::GenSparseVec::new(capacity),
+            tracks: crate::collections::GenSparseVec::new(capacity),
             master_volume: 1.0,
         }
     }

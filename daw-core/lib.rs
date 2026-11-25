@@ -1,4 +1,3 @@
 pub mod audio;
-pub mod gen_sparse_vec;
+pub mod collections;
 pub mod gui;
-pub mod ordered_vec;
