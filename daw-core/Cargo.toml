@@ -2,6 +2,11 @@
 name = "daw"
 version.workspace = true
 edition.workspace = true
+description.workspace = true
+license.workspace = true
+repository.workspace = true
+keywords.workspace = true
+categories.workspace = true
 
 [lib]
 path = "lib.rs"
@@ -24,3 +29,4 @@ perf = "warn"
 complexity = "warn"
 cargo = "warn"
 missing_const_for_fn = "warn"
+multiple_crate_versions = { level = "allow", priority = 1 }

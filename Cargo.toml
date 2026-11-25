@@ -8,6 +8,11 @@ members = [
 [workspace.package]
 version = "0.1.0"
 edition = "2024"
+description = "A DAW made in rust"
+license = "GPL=3.0" # Only if this matches your chosen license.
+repository = "https://github.com/brandnakash-code/daw"
+keywords = ["audio", "daw"]
+categories = ["multimedia::audio"]
 
 [workspace.dependencies]
 iced = "0.14.0"
@@ -16,3 +21,4 @@ iced = "0.14.0"
 lto = true
 codegen-units = 1
 strip = true
+
