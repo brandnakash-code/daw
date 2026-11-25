@@ -1,3 +1,5 @@
+//! A collection where keys increase, but removing items don't decrease the future keys
+
 use std::ops::{Index, IndexMut};
 
 /// A ordered collection of items, where removing one

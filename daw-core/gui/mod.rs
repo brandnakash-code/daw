@@ -1,3 +1,5 @@
+//! All the GUI is handled here
+
 mod appstate;
 mod track;
 

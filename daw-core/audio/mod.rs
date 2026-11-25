@@ -1,3 +1,5 @@
+//! The module where all of the audio processing occurs
+
 pub mod commands {
     //! Quick access to audio commands.
 
