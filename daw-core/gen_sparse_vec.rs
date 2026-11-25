@@ -1,7 +1,5 @@
 //! Fixed-capacity storage with generational handles.
 
-#![deny(missing_docs)]
-
 use thiserror::Error;
 
 /// An error type returned by a bad index.
@@ -29,22 +27,24 @@ pub struct GenHandle {
 }
 
 impl GenHandle {
-    fn new(slot: usize, generation: u64) -> Self {
+    const fn new(slot: usize, generation: u64) -> Self {
         Self { slot, generation }
     }
 
     /// A getter for the slot index.
-    pub fn slot(&self) -> usize {
+    #[must_use]
+    pub const fn slot(&self) -> usize {
         self.slot
     }
 
     /// A getter for the generation.
-    pub fn generation(&self) -> u64 {
+    #[must_use]
+    pub const fn generation(&self) -> u64 {
         self.generation
     }
 }
 
-/// A generationally indexed sparse collection that never allocates.
+/// A generationally indexed sparse collection that never allocates / deallocates.
 pub struct GenSparseVec<T> {
     slots: Vec<T>,
     sparse: Box<[usize]>,
@@ -58,6 +58,11 @@ impl<T> GenSparseVec<T> {
     pub const EMPTY_ID: usize = usize::MAX;
 
     /// The initializing function.
+    ///
+    /// # Panics
+    /// Panics if the capacity is equal to [`usize::MAX`].
+    ///
+    /// This occurs because [`usize::MAX`] is used to represent an empty slot.
     #[must_use]
     pub fn new(capacity: usize) -> Self {
         assert!(capacity < usize::MAX);
@@ -88,12 +93,17 @@ impl<T> GenSparseVec<T> {
         Ok(GenHandle::new(slot, self.generations[slot]))
     }
 
+    /// Returns a reference to the item at that handle, if the handle is valid.
+    ///
     /// # Errors
     /// Returns a [`HandleError`] if the handle is stale or points to an empty slot.
     pub fn get(&self, handle: GenHandle) -> Result<&T, HandleError> {
         Ok(&self.slots[self.dense_index(handle)?])
     }
 
+    /// Returns a mutable reference to the item at that handle,
+    /// if the handle is valid.
+    ///
     /// # Errors
     /// Returns a [`HandleError`] if the handle is stale or points to an empty slot.
     pub fn get_mut(&mut self, handle: GenHandle) -> Result<&mut T, HandleError> {
@@ -101,6 +111,10 @@ impl<T> GenSparseVec<T> {
         Ok(&mut self.slots[dense_index])
     }
 
+    /// Removes an item and returns it, if the handle is valid.
+    ///
+    /// The item is returned so no deallocation ever occurs.
+    ///
     /// # Errors
     /// Returns a [`HandleError`] if the handle is stale or points to an empty slot.
     pub fn remove(&mut self, handle: GenHandle) -> Result<T, HandleError> {

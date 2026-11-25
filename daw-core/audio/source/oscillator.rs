@@ -1,5 +1,5 @@
 use crate::audio::commands::SourceCommand;
-use crate::audio::{AudioSource, Frequency, Sample, SampleRate};
+use crate::audio::prelude::*;
 
 /// A sine wave [`AudioSource`].
 #[derive(Debug)]
@@ -33,7 +33,8 @@ impl AudioSource for Oscillator {
 
 impl Oscillator {
     /// Creates a new [`Oscillator`].
-    pub fn new(frequency: Frequency, sample_rate: SampleRate) -> Self {
+    #[must_use]
+    pub const fn new(frequency: Frequency, sample_rate: SampleRate) -> Self {
         Self {
             frequency,
             sample_rate,
@@ -42,7 +43,7 @@ impl Oscillator {
     }
 
     /// Sets the frequency.
-    pub fn set_frequency(&mut self, frequency: Frequency) {
+    pub const fn set_frequency(&mut self, frequency: Frequency) {
         self.frequency = frequency;
     }
 }

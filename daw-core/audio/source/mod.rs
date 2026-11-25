@@ -1,3 +1,5 @@
+//! Contains every [`AudioSource`].
+
 mod oscillator;
 
 pub use oscillator::*;

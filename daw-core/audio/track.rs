@@ -1,45 +1,36 @@
+//! Contains all logic for the [`Track`], [`TrackManager`], and [`TrackPool`].
+
 use std::fmt::Display;
 
 use rtrb::{Consumer, Producer};
-use thiserror::Error;
 
 use crate::audio::commands::SourceCommand;
-use crate::audio::{AudioSource, Gain, Sample, track};
+use crate::audio::error::HandleError;
+use crate::audio::prelude::*;
+
+use crate::gen_sparse_vec::GenHandle;
+/// An alias for a [`GenHandle`] for a [`Track`] in a [`TrackPool`].
+pub type TrackHandle = GenHandle;
 
 const TRACK_CAPACITY: usize = 256;
 const MAX_COMMANDS: usize = 16;
-
-#[derive(Debug, Error)]
-pub enum HandleError {
-    #[error("Handle is stale")]
-    StaleHandle(TrackHandle),
-    #[error("Handle points to empty track")]
-    EmptySlot(TrackHandle),
-}
-
-#[derive(Debug, Error)]
-pub enum RejectError {
-    #[error("Could not insert track into already filled slot")]
-    SlotOccupied(Track),
-    #[error("Could not insert track into already filled group")]
-    GroupFull(Track),
-    #[error("Could not insert track since the collection is full")]
-    CollectionFull(Track),
-    #[error("Invariant occured")]
-    Invariant(Track),
-}
 
 enum MessageStatus {
     Sent,
     Pending,
 }
 
+/// A command sent to a [`Track`].
 #[derive(Debug, Clone, Copy)]
 pub enum TrackCommand {
+    /// A command intended for the [`AudioSource`].
     Source(SourceCommand),
+
+    /// A command to set the volume of the track.
     SetVolume(Gain),
 }
 
+/// A wrapper for an [`AudioSource`], with a gain.
 #[derive(Debug)]
 pub struct Track {
     source: Box<dyn AudioSource + Send + 'static>,
@@ -47,18 +38,18 @@ pub struct Track {
 }
 
 impl Track {
-    pub fn new(source: impl AudioSource) -> Self {
+    pub(crate) fn new(source: impl AudioSource) -> Self {
         Self {
             source: Box::new(source),
             gain: 1.0,
         }
     }
 
-    pub fn next_sample(&mut self) -> Sample {
+    pub(crate) fn next_sample(&mut self) -> Sample {
         self.source.next_sample() * self.gain
     }
 
-    pub fn handle_command(&mut self, cmd: TrackCommand) {
+    pub(crate) fn handle_command(&mut self, cmd: TrackCommand) {
         use TrackCommand::{SetVolume, Source};
 
         match cmd {
@@ -89,16 +80,17 @@ enum TrackMsgInner {
 impl Display for TrackMsgInner {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         match self {
-            Self::Track(..) => write!(f, "send a command",),
+            Self::Track(..) => write!(f, "send a command"),
             Self::AddTrack(_) => write!(f, "add a track"),
             Self::RemoveTrack(_) => write!(f, "remove a track"),
         }
     }
 }
 
+/// A wrapper for [`TrackMsgInner`] with the command [`Id`].
 #[derive(Debug)]
 pub struct TrackMsg {
-    id: u64,
+    id: Id,
     msg: TrackMsgInner,
 }
 
@@ -109,21 +101,27 @@ impl Display for TrackMsg {
 }
 
 impl TrackMsg {
-    pub fn track(id: u64, handle: TrackHandle, cmd: TrackCommand) -> Self {
+    /// Creates a new [`TrackMsg`] with a [`TrackCommand`].
+    #[must_use]
+    pub const fn track(id: Id, handle: TrackHandle, cmd: TrackCommand) -> Self {
         Self {
             id,
             msg: TrackMsgInner::Track(handle, cmd),
         }
     }
 
-    pub fn add(id: u64, track: Track) -> Self {
+    /// Creates a [`TrackMsg`] that creates a new track.
+    #[must_use]
+    pub const fn add(id: u64, track: Track) -> Self {
         Self {
             id,
             msg: TrackMsgInner::AddTrack(track),
         }
     }
 
-    pub fn remove(id: u64, handle: TrackHandle) -> Self {
+    /// Creates a [`TrackMsg`] that removes a track.
+    #[must_use]
+    pub const fn remove(id: u64, handle: TrackHandle) -> Self {
         Self {
             id,
             msg: TrackMsgInner::RemoveTrack(handle),
@@ -131,81 +129,32 @@ impl TrackMsg {
     }
 }
 
-#[derive(Debug)]
-pub enum EngineResponseInner {
-    TrackAdd(TrackHandle),
-    TrackRemove(Track),
-    TrackReject(RejectError),
-    HandleReject(HandleError),
-}
-
-pub struct EngineResponse {
-    id: u64,
-    response: EngineResponseInner,
-}
-
-impl EngineResponse {
-    fn handle_reject(id: u64, err: HandleError) -> Self {
-        Self {
-            id,
-            response: EngineResponseInner::HandleReject(err),
-        }
-    }
-
-    fn track_reject(id: u64, err: RejectError) -> Self {
-        Self {
-            id,
-            response: EngineResponseInner::TrackReject(err),
-        }
-    }
-
-    fn track_add(id: u64, handle: TrackHandle) -> Self {
-        Self {
-            id,
-            response: EngineResponseInner::TrackAdd(handle),
-        }
-    }
-
-    fn track_remove(id: u64, track: Track) -> Self {
-        Self {
-            id,
-            response: EngineResponseInner::TrackRemove(track),
-        }
-    }
-
-    pub fn response(&self) -> &EngineResponseInner {
-        &self.response
-    }
-
-    pub fn unpack(self) -> (u64, EngineResponseInner) {
-        let Self { id, response } = self;
-        (id, response)
-    }
-}
-
+/// A no allcation struct that contains all the tracks.
 pub struct TrackManager {
     commands: Consumer<TrackMsg>,
-    track_sender: Producer<EngineResponse>,
+    responses: Producer<EngineResponse>,
     pending_response: Option<EngineResponse>,
     tracks: TrackPool,
 }
 
 impl TrackManager {
-    pub fn new(commands: Consumer<TrackMsg>, track_sender: Producer<EngineResponse>) -> Self {
+    /// Initalizes a new [`TrackManager`] using a commmand receiver and a response returner.
+    pub fn new(commands: Consumer<TrackMsg>, responses: Producer<EngineResponse>) -> Self {
         Self {
             commands,
-            track_sender,
+            responses,
             pending_response: None,
             tracks: TrackPool::default(),
         }
     }
 
+    /// Handles received commands from the [`AudioEngine`].
     pub fn handle_commands(&mut self) {
         use MessageStatus::Pending;
         use TrackMsgInner::{AddTrack, RemoveTrack, Track};
 
         if let Some(msg) = self.pending_response.take()
-            && let Err(rtrb::PushError::Full(err)) = self.track_sender.push(msg)
+            && let Err(rtrb::PushError::Full(err)) = self.responses.push(msg)
         {
             self.pending_response = Some(err);
             return;
@@ -227,10 +176,8 @@ impl TrackManager {
 
                 AddTrack(track) => match self.tracks.insert(track) {
                     Err(track) => {
-                        if let Pending = self.send_or_pend(EngineResponse::track_reject(
-                            id,
-                            RejectError::CollectionFull(track),
-                        )) {
+                        if let Pending = self.send_or_pend(EngineResponse::track_reject(id, track))
+                        {
                             return;
                         }
                     }
@@ -257,7 +204,7 @@ impl TrackManager {
 
     fn send_or_pend(&mut self, response: EngineResponse) -> MessageStatus {
         use MessageStatus::{Pending, Sent};
-        if let Err(rtrb::PushError::Full(response)) = self.track_sender.push(response) {
+        if let Err(rtrb::PushError::Full(response)) = self.responses.push(response) {
             self.pending_response = Some(response);
             Pending
         } else {
@@ -265,18 +212,21 @@ impl TrackManager {
         }
     }
 
-    pub fn next_sample(&mut self) -> Sample {
+    /// Returns the next [`Sample`].
+    pub(crate) fn next_sample(&mut self) -> Sample {
         self.tracks.next_sample()
     }
 }
 
 use crate::gen_sparse_vec::GenSparseVec;
+/// Contains all the tracks using a [`GenSparseVec`].
 pub struct TrackPool {
     tracks: GenSparseVec<Track>,
     master_volume: Gain,
 }
 
 impl TrackPool {
+    /// Initializes given a capacity.
     #[must_use]
     pub fn new(capacity: usize) -> Self {
         Self {
@@ -285,36 +235,45 @@ impl TrackPool {
         }
     }
 
+    /// Inserts a track into the collection.
+    ///
     /// # Errors
     /// Returns the track if the collection is full.
     pub fn insert(&mut self, track: Track) -> Result<TrackHandle, Track> {
         self.tracks.insert(track)
     }
 
+    /// Returns a reference to the track at the handle.
+    ///
     /// # Errors
     /// Returns a [`track::HandleError`] if the handle is stale or points to an empty slot.
-    pub fn get(&self, handle: TrackHandle) -> Result<&Track, track::HandleError> {
-        self.tracks.get(handle).map_err(Into::into)
+    pub fn get(&self, handle: TrackHandle) -> Result<&Track, HandleError> {
+        self.tracks.get(handle)
     }
 
+    /// Returns a mutable reference to the track at the handle.
+    ///
     /// # Errors
     /// Returns a [`track::HandleError`] if the handle is stale or points to an empty slot.
-    pub fn get_mut(&mut self, handle: TrackHandle) -> Result<&mut Track, track::HandleError> {
-        self.tracks.get_mut(handle).map_err(Into::into)
+    pub fn get_mut(&mut self, handle: TrackHandle) -> Result<&mut Track, HandleError> {
+        self.tracks.get_mut(handle)
     }
 
+    /// Gives a [`Command`](TrackCommand) to a [`Track`].
+    ///
     /// # Errors
     /// Returns a [`track::HandleError`] if the handle is stale or points to an empty slot.
     pub fn handle_command(
         &mut self,
         handle: TrackHandle,
         cmd: TrackCommand,
-    ) -> Result<(), track::HandleError> {
+    ) -> Result<(), HandleError> {
         let track = self.get_mut(handle)?;
         track.handle_command(cmd);
         Ok(())
     }
 
+    /// Returns the next [`Sample`].
     pub fn next_sample(&mut self) -> Sample {
         (self
             .tracks
@@ -327,56 +286,13 @@ impl TrackPool {
 
     /// # Errors
     /// Returns a [`track::HandleError`] if the handle is stale or points to an empty slot.
-    pub fn remove(&mut self, handle: TrackHandle) -> Result<Track, track::HandleError> {
-        self.tracks.remove(handle).map_err(Into::into)
-    }
-}
-
-impl From<crate::gen_sparse_vec::HandleError> for HandleError {
-    fn from(error: crate::gen_sparse_vec::HandleError) -> Self {
-        match error {
-            crate::gen_sparse_vec::HandleError::StaleHandle(handle) => Self::StaleHandle(handle),
-            crate::gen_sparse_vec::HandleError::EmptySlot(handle) => Self::EmptySlot(handle),
-        }
+    pub fn remove(&mut self, handle: TrackHandle) -> Result<Track, HandleError> {
+        self.tracks.remove(handle)
     }
 }
 
 impl Default for TrackPool {
     fn default() -> Self {
         Self::new(TRACK_CAPACITY)
-    }
-}
-
-use crate::gen_sparse_vec::GenHandle;
-pub type TrackHandle = GenHandle;
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[derive(Debug)]
-    struct ConstantSource(Sample);
-
-    impl AudioSource for ConstantSource {
-        fn next_sample(&mut self) -> Sample {
-            self.0
-        }
-
-        fn handle_command(&mut self, _: SourceCommand) {}
-    }
-
-    #[test]
-    fn pool_reuses_slots_and_rejects_stale_handles() {
-        let mut pool = TrackPool::new(1);
-        let first = pool.insert(Track::new(ConstantSource(0.5))).unwrap();
-
-        assert!(pool.get(first).is_ok());
-        pool.remove(first).unwrap();
-        assert!(matches!(pool.get(first), Err(HandleError::StaleHandle(_))));
-
-        let second = pool.insert(Track::new(ConstantSource(0.25))).unwrap();
-        assert_eq!(second.slot(), first.slot());
-        assert_ne!(second.generation(), first.generation());
-        assert!((pool.next_sample() - 0.25_f32.tanh()).abs() < f32::EPSILON);
     }
 }

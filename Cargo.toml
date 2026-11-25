@@ -1,26 +1,18 @@
-[package]
-name = "daw"
+[workspace]
+resolver = "3"
+members = [
+    "daw-app",
+    "daw-core",
+]
+
+[workspace.package]
 version = "0.1.0"
 edition = "2024"
 
-[dependencies]
-cpal = "0.18.2"
+[workspace.dependencies]
 iced = "0.14.0"
-rtrb = "0.4.1"
-thiserror = "2.0.21"
-rustc-hash = "2.1.3"
-take_mut = "0.2.2"
 
 [profile.release]
-lto = true 
+lto = true
 codegen-units = 1
 strip = true
-
-[workspaces.lints.clippy]
-pedantic = "warn"
-perf = "warn"
-complexity = "warn"
-cargo = "warn"
-missing-const-for-fn = "warn"
-
-[lints.rust]

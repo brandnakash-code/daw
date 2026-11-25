@@ -1,11 +1,12 @@
+//! Holds all the logic for the [`AudioEngine`].
+
 use cpal::Stream;
 use cpal::traits::{DeviceTrait, HostTrait, StreamTrait};
 use rtrb::{Consumer, Producer, PushError, RingBuffer};
 use thiserror::Error;
 
-use crate::audio::source::SourceCommand;
-use crate::audio::track::{EngineResponse, TrackCommand, TrackHandle, TrackManager, TrackMsg};
-use crate::audio::{Id, SampleRate, Track};
+use crate::audio::error::HandleError;
+use crate::audio::prelude::*;
 
 /// An error returned by the [`AudioEngine`].
 #[derive(Error, Debug)]
@@ -17,29 +18,86 @@ pub enum EngineError {
     /// An error where the default config for the output
     /// was unable to be obtained.
     #[error("Failed to get default output config")]
-    ConfigFailure,
+    Config,
 
     /// A error where the stream was failed to be built.
     #[error("Failed to build output stream")]
-    StreamBuildFailure,
+    StreamBuild,
 
     /// An error where the stream fails to start.
     #[error("Failed to start stream")]
-    StreamStartFailure,
+    StreamStart,
 }
 
 /// Error for when the queue is full.
 #[derive(Debug, Error)]
 #[error("Failed to send command {0}")]
-pub struct CommandSendFailure(pub TrackMsg);
+pub struct CommandSendError(pub TrackMsg);
 
-impl From<PushError<TrackMsg>> for CommandSendFailure {
+impl From<PushError<TrackMsg>> for CommandSendError {
     fn from(value: PushError<TrackMsg>) -> Self {
         let PushError::Full(msg) = value;
         Self(msg)
     }
 }
 
+/// A response from the [`Engine`](crate::audio::AudioEngine).
+#[derive(Debug)]
+pub(crate) enum EngineResponseInner {
+    TrackAdded(TrackHandle),
+    TrackRemoved(Track),
+    TrackRejected(Track),
+    HandleRejected(HandleError),
+}
+
+/// A wrapper for [`EngineResponseInner`].
+pub struct EngineResponse {
+    id: u64,
+    response: EngineResponseInner,
+}
+
+impl EngineResponse {
+    pub(crate) const fn handle_reject(id: u64, err: HandleError) -> Self {
+        Self {
+            id,
+            response: EngineResponseInner::HandleRejected(err),
+        }
+    }
+
+    pub(crate) const fn track_reject(id: u64, track: Track) -> Self {
+        Self {
+            id,
+            response: EngineResponseInner::TrackRejected(track),
+        }
+    }
+
+    pub(crate) const fn track_add(id: u64, handle: TrackHandle) -> Self {
+        Self {
+            id,
+            response: EngineResponseInner::TrackAdded(handle),
+        }
+    }
+
+    pub(crate) const fn track_remove(id: u64, track: Track) -> Self {
+        Self {
+            id,
+            response: EngineResponseInner::TrackRemoved(track),
+        }
+    }
+
+    #[must_use]
+    pub(crate) const fn response(&self) -> &EngineResponseInner {
+        &self.response
+    }
+
+    #[must_use]
+    pub(crate) fn unpack(self) -> (u64, EngineResponseInner) {
+        let Self { id, response } = self;
+        (id, response)
+    }
+}
+
+/// The controller for the audio thread.
 pub struct AudioEngine {
     sample_rate: SampleRate,
     stream: Option<Stream>,
@@ -49,7 +107,10 @@ pub struct AudioEngine {
 }
 
 impl AudioEngine {
-    /// Constructs an AudioEngine from default settings.
+    /// Constructs an `AudioEngine` from default settings.
+    ///
+    /// # Errors
+    /// Returns an [`EngineError`] if build fails.
     pub fn build(capacity: usize) -> Result<Self, EngineError> {
         let host = cpal::default_host();
         let device = host
@@ -57,8 +118,12 @@ impl AudioEngine {
             .ok_or(EngineError::NoOutputDevice)?;
         let config = device
             .default_output_config()
-            .map_err(|_err| EngineError::ConfigFailure)?;
+            .map_err(|_err| EngineError::Config)?;
 
+        #[allow(
+            clippy::cast_precision_loss,
+            reason = "Sample rate should be a small number"
+        )]
         let sample_rate = config.sample_rate() as f32;
         let channels = config.channels() as usize;
 
@@ -84,7 +149,7 @@ impl AudioEngine {
                 |err| eprintln!("Audio error: {err}"),
                 None,
             )
-            .map_err(|_err| EngineError::StreamBuildFailure)?;
+            .map_err(|_err| EngineError::StreamBuild)?;
         let stream = Some(stream);
 
         Ok(Self {
@@ -96,74 +161,95 @@ impl AudioEngine {
         })
     }
 
-    fn next_id(&mut self) -> Id {
+    const fn next_id(&mut self) -> Id {
         self.next_id.wrapping_add(1)
     }
 
+    /// Sends a command to the [`TrackManager`].
+    ///
+    /// # Errors
+    /// Returns the command if the queue is full.
     pub fn send_command(
         &mut self,
         handle: TrackHandle,
         cmd: TrackCommand,
-    ) -> Result<Id, CommandSendFailure> {
+    ) -> Result<Id, CommandSendError> {
         let id = self.next_id();
 
         self.cmd_tx
             .push(TrackMsg::track(id, handle, cmd))
-            .map_err(CommandSendFailure::from)?;
+            .map_err(CommandSendError::from)?;
 
         Ok(id)
     }
 
-    pub fn send_track(&mut self, track: Track) -> Result<Id, CommandSendFailure> {
+    /// Sends a track to the [`TrackManager`].
+    ///
+    /// # Errors
+    /// Returns the command if the queue is full.
+    pub fn send_track(&mut self, track: Track) -> Result<Id, CommandSendError> {
         let id = self.next_id();
         self.cmd_tx
             .push(TrackMsg::add(id, track))
-            .map_err(CommandSendFailure::from)?;
+            .map_err(CommandSendError::from)?;
 
         Ok(id)
     }
 
-    /// Writes responses from the [`TrackManager`] into a [`Vec`].
+    /// Writes responses from the [`TrackManager`] into a buffer.
     pub fn receieve_responses(&mut self, responses: &mut Vec<EngineResponse>) {
         while let Ok(response) = self.response_rx.pop() {
             responses.push(response);
         }
     }
 
+    /// Starts the stream, and leaks it to return a [`&'static mut Stream`].
+    ///
+    /// # Errors
+    /// Returns an [`EngineError`]
     pub fn run(&mut self) -> Result<&'static mut Stream, EngineError> {
         println!("About to play stream...");
 
         if let Some(stream) = self.stream.take() {
-            stream
-                .play()
-                .map_err(|_err| EngineError::StreamStartFailure)?;
+            stream.play().map_err(|_err| EngineError::StreamStart)?;
             println!("Stream.play() returned, leaking stream now!");
             let stream: &'static mut Stream = Box::leak(Box::new(stream));
             return Ok(stream);
         }
 
-        Err(EngineError::StreamStartFailure)
+        unreachable!("Stream must exist to create the engine.")
     }
 
+    /// Returns the [`SampleRate`].
     pub const fn sample_rate(&self) -> SampleRate {
         self.sample_rate
     }
 
+    /// Sets the [`Volume`] of a [`Track`], given it's [`Handle`](TrackHandle).
+    ///
+    /// # Errors
+    /// Returns the command if the queue is full.
     pub fn set_track_volume(
         &mut self,
         handle: TrackHandle,
         volume: f32,
-    ) -> Result<Id, CommandSendFailure> {
+    ) -> Result<Id, CommandSendError> {
         let cmd = TrackCommand::SetVolume(volume);
 
         self.send_command(handle, cmd)
     }
 
+    /// Sets the [`Frequency`] of a [`Track`] given it's [`Handle`](TrackHandle).
+    ///
+    /// # Errors
+    /// Returns the command if the queue is full.
     pub fn set_frequency(
         &mut self,
         handle: TrackHandle,
         frequency: f32,
-    ) -> Result<Id, CommandSendFailure> {
+    ) -> Result<Id, CommandSendError> {
+        use crate::audio::commands::SourceCommand;
+
         let cmd = TrackCommand::Source(SourceCommand::SetFrequency(frequency));
 
         self.send_command(handle, cmd)

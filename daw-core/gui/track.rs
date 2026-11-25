@@ -6,6 +6,7 @@ pub enum TrackState {
     Uninit(u64, Vec<TrackCommand>),
 }
 
+/// The front-end representation of a track.
 pub struct Track {
     state: TrackState,
     volume: i32,
@@ -13,7 +14,8 @@ pub struct Track {
 }
 
 impl Track {
-    pub fn new(id: u64, name: String) -> Self {
+    #[must_use]
+    pub(crate) const fn new(id: u64, name: String) -> Self {
         Self {
             state: TrackState::Uninit(id, Vec::new()),
             name,
@@ -21,12 +23,13 @@ impl Track {
         }
     }
 
-    pub fn is_init(&self) -> bool {
+    #[must_use]
+    pub(crate) const fn is_init(&self) -> bool {
         matches!(self.state, TrackState::Init(_))
     }
 
-    pub fn init(&mut self, handle: TrackHandle) -> Vec<TrackCommand> {
-        let mut placeholder = Vec::with_capacity(0);
+    pub(crate) fn init(&mut self, handle: TrackHandle) -> Vec<TrackCommand> {
+        let mut placeholder = Vec::new();
 
         take_mut::take(&mut self.state, |state| match state {
             TrackState::Uninit(_, cmds) => {
@@ -34,13 +37,14 @@ impl Track {
                 TrackState::Init(handle)
             }
 
-            x => x,
+            x @ TrackState::Init(_) => x,
         });
 
         placeholder
     }
 
-    pub fn id(&self) -> Option<u64> {
+    #[must_use]
+    pub(crate) const fn id(&self) -> Option<u64> {
         if let TrackState::Uninit(id, _) = self.state {
             Some(id)
         } else {
@@ -48,7 +52,8 @@ impl Track {
         }
     }
 
-    pub fn handle(&self) -> Option<TrackHandle> {
+    #[must_use]
+    pub(crate) const fn handle(&self) -> Option<TrackHandle> {
         if let TrackState::Init(handle) = self.state {
             Some(handle)
         } else {
@@ -56,7 +61,7 @@ impl Track {
         }
     }
 
-    pub fn cache(&mut self, cmd: TrackCommand) -> Result<(), TrackCommand> {
+    pub(crate) fn cache(&mut self, cmd: TrackCommand) -> Result<(), TrackCommand> {
         let TrackState::Uninit(_, ref mut cmds) = self.state else {
             return Err(cmd);
         };
@@ -65,26 +70,31 @@ impl Track {
         Ok(())
     }
 
-    pub fn set_volume(&mut self, volume: i32) {
+    pub(crate) const fn set_volume(&mut self, volume: i32) {
         self.volume = volume;
     }
 
-    pub fn state(&self) -> &TrackState {
+    #[must_use]
+    pub(crate) const fn state(&self) -> &TrackState {
         &self.state
     }
 
-    pub fn name(&self) -> &str {
+    #[must_use]
+    pub(crate) fn name(&self) -> &str {
         &self.name
     }
 
-    pub fn volume(&self) -> i32 {
+    #[must_use]
+    pub(crate) const fn volume(&self) -> i32 {
         self.volume
     }
 }
 
 pub fn percent_to_db(volume: i32, min_db: f32) -> f32 {
-    let volume = volume as f32;
-    let clamped = volume.clamp(0.0, 100.0);
+    let volume = volume.clamp(0, 100);
+
+    #[allow(clippy::cast_precision_loss)]
+    let clamped = volume as f32;
 
     if clamped <= 0.0 {
         return 0.0;

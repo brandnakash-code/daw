@@ -9,6 +9,7 @@ use iced::alignment::Horizontal::Left;
 use iced::widget::{Scrollable, button, column, container, row, scrollable, slider, text};
 use iced::{Element, Task, window};
 
+/// The [`iced`] view function for the app.
 pub fn view(state: &AppState) -> Element<'_, Message> {
     column!(
         container(button("Add Oscillator").on_press(Message::AddTrack))
@@ -19,6 +20,7 @@ pub fn view(state: &AppState) -> Element<'_, Message> {
     .into()
 }
 
+/// The [`iced`] update function for the app.
 pub fn update(state: &mut AppState, message: Message) -> Task<Message> {
     match message {
         Message::Exit => window::latest().and_then(window::close),
