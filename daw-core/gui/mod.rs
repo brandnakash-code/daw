@@ -6,9 +6,13 @@ mod track;
 pub use appstate::*;
 pub use track::Track;
 
+use iced::Alignment::Center;
 use iced::Length::Fill;
 use iced::alignment::Horizontal::Left;
-use iced::widget::{Scrollable, button, column, container, row, scrollable, slider, text};
+
+use iced::widget::{
+    Container, Row, Scrollable, Space, button, column, container, row, scrollable, slider, text,
+};
 use iced::{Element, Task, window};
 
 /// The [`iced`] view function for the app.
@@ -33,36 +37,47 @@ pub fn update(state: &mut AppState, message: Message) -> Task<Message> {
 
 #[rustfmt::skip]
 fn side_track_bar(state: &AppState) -> Scrollable<'_, Message> {
-    scrollable(column(state.tracks.iter().enumerate().map(
-        |(index, slot)| {
-            let (id, track) = slot;
+    scrollable(
 
-            container(
+        column(
 
-                row!(
+            state
+                .tracks
+                .iter()
+                .enumerate()
+                .map(|track| side_track_panel(track))
 
-                    text(id),
-                    column!(
+        )
 
-                        text(track.name()).center().align_x(Left).size(24),
-                        container(slider(0..=100, state.tracks[index].volume(), move |new| {
-                            Message::ChangeVolume(index, new)
-                        }))
-                        .align_bottom(Fill)
-                        .align_left(Fill)
-
-                    ),
-                    container(button("X")).align_right(Fill).center_y(Fill)
-
-                )
-                .height(80)
-                .width(240)
-                .padding(10),
-
-            )
-            .into()
-
-        },
-    )))
+    )
     .height(Fill)
+}
+
+#[rustfmt::skip]
+fn side_track_panel((index, (id, track)): (usize, (usize, &Track))) -> Element<'_, Message> {
+    row!(
+
+        column!(
+
+            row!(
+                
+                text(id).align_y(Center).align_x(Left),
+                Space::new().width(40),
+                text(track.name()).center().align_x(Left).size(24),
+            
+            ),
+            container(slider(0..=100, track.volume(), move |new| {
+                Message::ChangeVolume(index, new)
+            }))
+            .align_bottom(Fill)
+            .align_left(Fill)
+
+        ),
+        container(button("X")).align_right(Fill).center_y(Fill)
+
+    )
+    .height(80)
+    .width(240)
+    .padding(10)
+    .into()
 }
