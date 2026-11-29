@@ -231,7 +231,7 @@ impl TrackPool {
     pub fn new(capacity: usize) -> Self {
         Self {
             tracks: crate::collections::GenSparseVec::new(capacity),
-            master_volume: 1.0,
+            master_volume: 0.25,
         }
     }
 
