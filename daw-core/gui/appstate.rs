@@ -2,7 +2,7 @@ use std::collections::VecDeque;
 
 use cpal::Stream;
 
-use iced::Task;
+use iced::{Task, Theme, theme};
 
 use crate::audio::error::CommandSendError;
 use crate::audio::prelude::*;
@@ -27,15 +27,16 @@ pub enum Message {
 
 /// The [`iced`] app's state, holds all the front-end data.
 pub struct AppState {
-    pub(crate) tracks: OrderedVec<gui::Track>,
+    tracks: OrderedVec<gui::Track>,
     engine: AudioEngine,
     _stream: &'static mut Stream,
     received: Vec<EngineResponse>,
     pending: VecDeque<(TrackHandle, TrackMsg)>,
+    theme: Theme,
 }
 
-impl Default for AppState {
-    fn default() -> Self {
+impl AppState {
+    pub fn new(theme: Theme) -> Self {
         let mut engine = AudioEngine::build(u16::MAX as usize).expect("Failed to build engine");
         let stream: &'static mut Stream = engine.run().expect("Failed to start stream");
 
@@ -45,11 +46,14 @@ impl Default for AppState {
             _stream: stream,
             received: Vec::with_capacity(256),
             pending: VecDeque::with_capacity(256),
+            theme,
         }
     }
-}
 
-impl AppState {
+    pub(crate) fn theme(&self) -> &Theme {
+        &self.theme
+    }
+
     pub(crate) fn add_track(&mut self, track: Track, name: String) -> Task<Message> {
         let id = self.engine.send_track(track).unwrap();
         let track = gui::Track::new(id, name);
@@ -72,6 +76,10 @@ impl AppState {
         let cmd = TrackCommand::SetVolume(volume);
 
         self.send_command(index, cmd)
+    }
+
+    pub(crate) fn iter_tracks(&self) -> impl Iterator<Item = (usize, &gui::Track)> {
+        self.tracks.iter()
     }
 
     fn send_command(&mut self, index: usize, cmd: TrackCommand) -> Task<Message> {

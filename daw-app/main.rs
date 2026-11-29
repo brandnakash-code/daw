@@ -1,10 +1,5 @@
-use daw::gui::AppState;
-use daw::gui::{update, view};
-
-use iced::Theme::KanagawaDragon;
+use daw::gui::{AppState, update, view};
 
 fn main() -> iced::Result {
-    iced::application(AppState::default, update, view)
-        .theme(KanagawaDragon)
-        .run()
+    iced::application(|| AppState::new(iced::Theme::Dark), update, view).run()
 }
