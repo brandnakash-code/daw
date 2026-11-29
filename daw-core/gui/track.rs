@@ -9,7 +9,7 @@ pub enum TrackState {
 /// The front-end representation of a track.
 pub struct Track {
     state: TrackState,
-    volume: i32,
+    volume: f32,
     name: String,
 }
 
@@ -19,7 +19,7 @@ impl Track {
         Self {
             state: TrackState::Uninit(id, Vec::new()),
             name,
-            volume: 100,
+            volume: 100.0,
         }
     }
 
@@ -70,7 +70,7 @@ impl Track {
         Ok(())
     }
 
-    pub(crate) const fn set_volume(&mut self, volume: i32) {
+    pub(crate) const fn set_volume(&mut self, volume: f32) {
         self.volume = volume;
     }
 
@@ -85,16 +85,13 @@ impl Track {
     }
 
     #[must_use]
-    pub(crate) const fn volume(&self) -> i32 {
+    pub(crate) const fn volume(&self) -> f32 {
         self.volume
     }
 }
 
-pub fn percent_to_db(volume: i32, min_db: f32) -> f32 {
-    let volume = volume.clamp(0, 100);
-
-    #[allow(clippy::cast_precision_loss)]
-    let clamped = volume as f32;
+pub fn percent_to_db(volume: f32, min_db: f32) -> f32 {
+    let clamped = volume.clamp(0.0, 100.0);
 
     if clamped <= 0.0 {
         return 0.0;

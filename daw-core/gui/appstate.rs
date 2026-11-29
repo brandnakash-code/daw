@@ -22,7 +22,7 @@ pub enum Message {
     AddTrack,
 
     /// Changes the volume of a track given its index.
-    ChangeVolume(usize, i32),
+    ChangeVolume(usize, f32),
 }
 
 /// The [`iced`] app's state, holds all the front-end data.
@@ -68,7 +68,7 @@ impl AppState {
         )
     }
 
-    pub(crate) fn set_volume(&mut self, index: usize, volume: i32) -> Task<Message> {
+    pub(crate) fn set_volume(&mut self, index: usize, volume: f32) -> Task<Message> {
         let track = &mut self.tracks[index];
         track.set_volume(volume);
 
