@@ -36,6 +36,7 @@ pub struct AppState {
 }
 
 impl AppState {
+    /// Initializees a new [`AppState`].
     pub fn new(theme: Theme) -> Self {
         let mut engine = AudioEngine::build(u16::MAX as usize).expect("Failed to build engine");
         let stream: &'static mut Stream = engine.run().expect("Failed to start stream");

@@ -1,58 +1,61 @@
-use crate::gui;
+use crate::gui::{self, icons};
 use gui::appstate::{AppState, Message};
 
 use iced::Alignment::Center;
 use iced::Length::{Fill, Shrink};
 
 use iced::widget::{
-    Grid, Scrollable, button, column, container, row, rule, scrollable, slider, text,
+    Container, Grid, Scrollable, button, column, container, row, rule, scrollable, slider, text,
 };
 use iced::{Background, Color, Element, Theme};
 
 #[rustfmt::skip]
-pub(crate) fn track_panel(state: &AppState) -> Scrollable<'_, Message> {
-    scrollable({
-        let divider = || rule::horizontal(4).style(|theme: &Theme| {
-            let palette = theme.extended_palette();
+pub(crate) fn track_panel(state: &AppState) -> Container<'_, Message> {
+    container(column!(
+        
+        container(button("Add Oscillator").on_press(Message::AddTrack)).padding(10).center_x(Fill).center_y(Shrink),
+        scrollable({
+            let divider = || rule::horizontal(4).style(|theme: &Theme| {
+                let palette = theme.extended_palette();
 
-            rule::Style {
-                color: palette.background.strongest.color,
-                ..rule::default(theme)
+                rule::Style {
+                    color: palette.background.strongest.color,
+                    ..rule::default(theme)
+                }
+            });
+
+            let mut rows = column!(divider()).width(Fill);
+
+            for track in state.iter_tracks() {
+                rows = rows.push(side_track_panel(track)).push(divider());
             }
-        });
 
-        let mut rows = column!(divider()).width(240);
+            rows
+        })
 
-        for track in state.iter_tracks() {
-            rows = rows.push(side_track_panel(track)).push(divider());
-        }
-
-        rows
-    })
-    .height(Fill)
+    )).height(Fill).center_x(Fill)
 }
 
 #[rustfmt::skip]
-pub(crate) fn side_track_panel((index, track): (usize, &gui::Track)) -> Element<'_, Message> {    
+pub(crate) fn side_track_panel((index, track): (usize, &gui::Track)) -> Container<'_, Message> {    
     container(row!(
 
-        column!(
+        container(column!(
 
             row!(
                 
-                text(index).width(Shrink),
+                container(text(index)).padding([0, 8]),
                 text(track.name()).size(24).width(Fill),
             
             ).align_y(Center).width(Fill),
-            container(slider(0..=100, track.volume(), move |new| {
+            container(slider(0_f32..=100_f32, track.volume(), move |new| {
                 Message::ChangeVolume(index, new)
             }))
-            .padding(10)
-            .align_bottom(Shrink)
-            .align_left(Fill)
+            .width(Fill)
+            .align_bottom(30)
 
-        ).width(Fill).height(Fill),
-        container(button("X")).align_right(60).center_y(60)
+        )).width(Fill).height(Fill).padding([5, 0]),
+        container(icons::delete().width(40).height(40)).center_x(50).center_y(Fill)
 
     ))
     .height(80)
@@ -67,7 +70,6 @@ pub(crate) fn side_track_panel((index, track): (usize, &gui::Track)) -> Element<
             ..container::Style::default()
         }
     })
-    .into()
 }
 
 /// Displays the colors in a theme's base and extended palettes in a grid.
