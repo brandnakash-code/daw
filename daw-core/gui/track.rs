@@ -15,7 +15,7 @@ pub struct Track {
 
 impl Track {
     #[must_use]
-    pub(crate) const fn new(id: u64, name: String) -> Self {
+    pub const fn new(id: u64, name: String) -> Self {
         Self {
             state: TrackState::Uninit(id, Vec::new()),
             name,
@@ -24,11 +24,11 @@ impl Track {
     }
 
     #[must_use]
-    pub(crate) const fn is_init(&self) -> bool {
+    pub const fn is_init(&self) -> bool {
         matches!(self.state, TrackState::Init(_))
     }
 
-    pub(crate) fn init(&mut self, handle: TrackHandle) -> Vec<TrackCommand> {
+    pub fn init(&mut self, handle: TrackHandle) -> Vec<TrackCommand> {
         let mut placeholder = Vec::new();
 
         take_mut::take(&mut self.state, |state| match state {
@@ -44,7 +44,7 @@ impl Track {
     }
 
     #[must_use]
-    pub(crate) const fn id(&self) -> Option<u64> {
+    pub const fn id(&self) -> Option<u64> {
         if let TrackState::Uninit(id, _) = self.state {
             Some(id)
         } else {
@@ -53,7 +53,7 @@ impl Track {
     }
 
     #[must_use]
-    pub(crate) const fn handle(&self) -> Option<TrackHandle> {
+    pub const fn handle(&self) -> Option<TrackHandle> {
         if let TrackState::Init(handle) = self.state {
             Some(handle)
         } else {
@@ -61,7 +61,7 @@ impl Track {
         }
     }
 
-    pub(crate) fn cache(&mut self, cmd: TrackCommand) -> Result<(), TrackCommand> {
+    pub fn cache(&mut self, cmd: TrackCommand) -> Result<(), TrackCommand> {
         let TrackState::Uninit(_, ref mut cmds) = self.state else {
             return Err(cmd);
         };
@@ -70,22 +70,22 @@ impl Track {
         Ok(())
     }
 
-    pub(crate) const fn set_volume(&mut self, volume: f32) {
+    pub const fn set_volume(&mut self, volume: f32) {
         self.volume = volume;
     }
 
     #[must_use]
-    pub(crate) const fn state(&self) -> &TrackState {
+    pub const fn state(&self) -> &TrackState {
         &self.state
     }
 
     #[must_use]
-    pub(crate) fn name(&self) -> &str {
+    pub fn name(&self) -> &str {
         &self.name
     }
 
     #[must_use]
-    pub(crate) const fn volume(&self) -> f32 {
+    pub const fn volume(&self) -> f32 {
         self.volume
     }
 }

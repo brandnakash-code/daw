@@ -3,22 +3,17 @@
 use std::fmt::Display;
 
 use rtrb::{Consumer, Producer};
+use slotmap::{Handle, HandleError, SlotMap};
 
 use crate::audio::commands::SourceCommand;
-use crate::audio::error::HandleError;
+use crate::audio::midi::MidiCommand;
 use crate::audio::prelude::*;
 
-use crate::collections::GenHandle;
 /// An alias for a [`GenHandle`] for a [`Track`] in a [`TrackPool`].
-pub type TrackHandle = GenHandle;
+pub type TrackHandle = Handle;
 
 const TRACK_CAPACITY: usize = 256;
 const MAX_COMMANDS: usize = 16;
-
-enum MessageStatus {
-    Sent,
-    Pending,
-}
 
 /// A command sent to a [`Track`].
 #[derive(Debug, Clone, Copy)]
@@ -26,37 +21,59 @@ pub enum TrackCommand {
     /// A command intended for the [`AudioSource`].
     Source(SourceCommand),
 
+    /// A midi command intended for the [`MidiSource`]
+    Midi(MidiCommand),
+
     /// A command to set the volume of the track.
     SetVolume(Gain),
+
+    /// Pauses playback.
+    Pause,
+
+    /// Unpauses playback.
+    Unpause,
 }
 
 /// A wrapper for an [`AudioSource`], with a gain.
 #[derive(Debug)]
 pub struct Track {
-    source: Box<dyn AudioSource + Send + 'static>,
+    source: Box<dyn AudioSource>,
     gain: Gain,
+    is_paused: bool,
 }
 
 impl Track {
-    pub(crate) fn new(source: impl AudioSource) -> Self {
+    pub fn new(source: impl AudioSource) -> Self {
         Self {
             source: Box::new(source),
-            gain: 1.0,
+            gain: 0.1,
+            is_paused: false,
         }
     }
 
-    pub(crate) fn next_sample(&mut self) -> Sample {
+    pub fn next_sample(&mut self) -> Sample {
+        if self.is_paused {
+            return 0.0;
+        }
+
         self.source.next_sample() * self.gain
     }
 
-    pub(crate) fn handle_command(&mut self, cmd: TrackCommand) {
-        use TrackCommand::{SetVolume, Source};
+    pub fn handle_command(&mut self, cmd: TrackCommand) {
+        use TrackCommand::{Midi, Pause, SetVolume, Source, Unpause};
+
+        dbg!("Track received command.");
 
         match cmd {
             Source(source_cmd) => self.source.handle_command(source_cmd),
-            SetVolume(volume) => {
-                self.gain = volume;
-            }
+
+            Midi(midi_cmd) => self.source.handle_midi(midi_cmd),
+
+            SetVolume(volume) => self.gain = volume,
+
+            Pause => self.is_paused = true,
+
+            Unpause => self.is_paused = false,
         }
     }
 }
@@ -66,6 +83,7 @@ impl<Source: AudioSource + 'static + Send> From<Source> for Track {
         Track {
             source: Box::new(value),
             gain: 1.0,
+            is_paused: false,
         }
     }
 }
@@ -150,25 +168,26 @@ impl TrackManager {
 
     /// Handles received commands from the [`AudioEngine`].
     pub fn handle_commands(&mut self) {
-        use MessageStatus::Pending;
         use TrackMsgInner::{AddTrack, RemoveTrack, Track};
 
         if let Some(msg) = self.pending_response.take()
             && let Err(rtrb::PushError::Full(err)) = self.responses.push(msg)
         {
+            dbg!("TrackManager: Responses are full");
             self.pending_response = Some(err);
             return;
         }
 
         let mut i = 0;
-        while let Ok(cmd) = self.commands.pop()
-            && i < MAX_COMMANDS
+        while i < MAX_COMMANDS
+            && let Ok(cmd) = self.commands.pop()
         {
             i += 1;
             let id = cmd.id;
 
             match cmd.msg {
                 Track(handle, track_cmd) => {
+                    dbg!("TrackManager: Received track command.");
                     if let Err(err) = self.tracks.handle_command(handle, track_cmd) {
                         self.send_or_pend(EngineResponse::handle_reject(id, err));
                     }
@@ -176,52 +195,60 @@ impl TrackManager {
 
                 AddTrack(track) => match self.tracks.insert(track) {
                     Err(track) => {
-                        if let Pending = self.send_or_pend(EngineResponse::track_reject(id, track))
-                        {
+                        dbg!("TrackManager: Received track add, rejected");
+                        if self.send_or_pend(EngineResponse::track_reject(id, track)) {
+                            dbg!("TrackManager: Caching rejection response");
                             return;
                         }
                     }
 
                     Ok(response) => {
-                        if let Pending =
-                            self.send_or_pend(EngineResponse::track_add(cmd.id, response))
-                        {
+                        dbg!("TrackManager: Received track add, accepted");
+                        if self.send_or_pend(EngineResponse::track_add(cmd.id, response)) {
+                            dbg!("TrackManager: Caching accepted response");
                             return;
                         }
                     }
                 },
 
                 RemoveTrack(handle) => {
+                    dbg!("TrackManager: Received track remove");
                     if let Ok(track) = self.tracks.remove(handle)
-                        && let Pending = self.send_or_pend(EngineResponse::track_remove(id, track))
+                        && self.send_or_pend(EngineResponse::track_remove(id, track))
                     {
+                        dbg!("TrackManager: Caching remove track response");
                         return;
                     }
+                    dbg!(
+                        "TrackManager: Track either failed to be removed, or was removed and response was sent."
+                    );
                 }
             }
         }
     }
 
-    fn send_or_pend(&mut self, response: EngineResponse) -> MessageStatus {
-        use MessageStatus::{Pending, Sent};
+    /// Returns true if pending.
+    fn send_or_pend(&mut self, response: EngineResponse) -> bool {
+        dbg!("TrackManager: Sending response");
         if let Err(rtrb::PushError::Full(response)) = self.responses.push(response) {
+            dbg!("TrackManager: Was unable to send response, cache is full.");
             self.pending_response = Some(response);
-            Pending
+            true
         } else {
-            Sent
+            dbg!("TrackManager: Sent response");
+            false
         }
     }
 
     /// Returns the next [`Sample`].
-    pub(crate) fn next_sample(&mut self) -> Sample {
+    pub fn next_sample(&mut self) -> Sample {
         self.tracks.next_sample()
     }
 }
 
-use crate::collections::GenSparseVec;
 /// Contains all the tracks using a [`GenSparseVec`].
 pub struct TrackPool {
-    tracks: GenSparseVec<Track>,
+    tracks: SlotMap<Track>,
     master_volume: Gain,
 }
 
@@ -230,8 +257,8 @@ impl TrackPool {
     #[must_use]
     pub fn new(capacity: usize) -> Self {
         Self {
-            tracks: crate::collections::GenSparseVec::new(capacity),
-            master_volume: 0.25,
+            tracks: SlotMap::with_capacity(capacity),
+            master_volume: 0.01,
         }
     }
 
@@ -268,6 +295,7 @@ impl TrackPool {
         handle: TrackHandle,
         cmd: TrackCommand,
     ) -> Result<(), HandleError> {
+        dbg!("Handling command.");
         let track = self.get_mut(handle)?;
         track.handle_command(cmd);
         Ok(())
@@ -278,7 +306,7 @@ impl TrackPool {
         (self
             .tracks
             .iter_mut()
-            .map(Track::next_sample)
+            .map(|(_, track)| track.next_sample())
             .sum::<Sample>()
             * self.master_volume)
             .tanh()

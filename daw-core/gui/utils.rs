@@ -1,43 +1,46 @@
-use crate::gui::{self, icons};
-use gui::appstate::{AppState, Message};
+use crate::gui::appstate::{AppState, Message};
+use crate::gui::{self, TrackType, icons};
 
 use iced::Alignment::Center;
 use iced::Length::{Fill, Shrink};
 
+use iced::border::Radius;
 use iced::widget::{
-    Container, Grid, Scrollable, button, column, container, row, rule, scrollable, slider, text,
+    Container, Grid, Scrollable, Space, button, column, container, row, rule, scrollable, slider,
+    text,
 };
 use iced::{Background, Color, Element, Theme};
 
-#[rustfmt::skip]
-pub(crate) fn track_panel(state: &AppState) -> Container<'_, Message> {
-    container(column!(
-        
-        container(button("Add Oscillator").on_press(Message::AddTrack)).padding(10).center_x(Fill).center_y(Shrink),
-        scrollable({
-            let divider = || rule::horizontal(4).style(|theme: &Theme| {
-                let palette = theme.extended_palette();
+pub fn track_panel(state: &AppState) -> Container<'_, Message> {
+    container(scrollable({
+        let divider = || Space::new().height(4);
 
-                rule::Style {
-                    color: palette.background.strongest.color,
-                    ..rule::default(theme)
-                }
-            });
+        let mut rows = column!(divider()).width(Fill);
 
-            let mut rows = column!(divider()).width(Fill);
+        for track in state.iter_tracks() {
+            rows = rows.push(track_slot(track)).push(divider());
+        }
 
-            for track in state.iter_tracks() {
-                rows = rows.push(side_track_panel(track)).push(divider());
-            }
+        rows
+    }))
+    .height(Fill)
+    .center_x(Fill)
+    .style(|theme: &Theme| {
+        let pallete = theme.extended_palette();
 
-            rows
-        })
-
-    )).height(Fill).center_x(Fill)
+        container::Style {
+            background: Some(Background::Color(pallete.background.strongest.color)),
+            border: iced::Border {
+                radius: Radius::new(25),
+                ..Default::default()
+            },
+            ..Default::default()
+        }
+    })
 }
 
 #[rustfmt::skip]
-pub(crate) fn side_track_panel((index, track): (usize, &gui::Track)) -> Container<'_, Message> {    
+pub fn track_slot((index, track): (usize, &gui::Track)) -> Container<'_, Message> {    
     container(row!(
 
         container(column!(

@@ -7,14 +7,36 @@ mod track;
 mod utils;
 
 pub use appstate::*;
+use iced::keyboard::Key::Character;
 pub use track::Track;
 
 use utils::*;
 
 use iced::Alignment::Center;
 use iced::Length::Fill;
-use iced::widget::{Scrollable, Space, button, column, container, row, scrollable, slider, text};
-use iced::{Element, Task, Theme, window};
+use iced::keyboard::key;
+use iced::widget::{
+    Scrollable, Space, button, column, container, pick_list, row, scrollable, slider, text,
+};
+use iced::{Element, Subscription, Task, Theme, keyboard, window};
+
+use crate::audio::midi::Note;
+
+#[derive(Debug, PartialEq, Clone, Copy)]
+pub enum TrackType {
+    Oscillator,
+    SineSynth,
+}
+
+use std::fmt::{self, write};
+impl fmt::Display for TrackType {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::Oscillator => write!(f, "Oscillator"),
+            Self::SineSynth => write!(f, "Sine Synth"),
+        }
+    }
+}
 
 #[rustfmt::skip]
 /// The [`iced`] view function for the app.
@@ -27,12 +49,14 @@ pub fn view(state: &AppState) -> Element<'_, Message> {
             button(icons::skip_previous()),
             button(icons::play_arrow()),
             button(icons::skip_next()),
+            pick_list([TrackType::Oscillator, TrackType::SineSynth], None::<TrackType>, Message::AddTrack),
+            pick_list(state.track_ids(), state.selected_track(), Message::SelectTrack)
 
         ]).center_x(Fill).center_y(80).style(container_bg(|p| p.background.neutral.color)),
 
         row![
 
-            track_panel(state).width(320),
+            container(track_panel(state).width(280)).padding(10),
             container(Space::new()).width(Fill).style(container_bg(|p| p.background.strongest.color))
 
         ]
@@ -43,11 +67,55 @@ pub fn view(state: &AppState) -> Element<'_, Message> {
 
 /// The [`iced`] update function for the app.
 pub fn update(state: &mut AppState, message: Message) -> Task<Message> {
+    dbg!("Iced: Updating state");
     match message {
         Message::Exit => window::latest().and_then(window::close),
-        Message::AddTrack => state.add_oscillator(),
+        Message::AddTrack(track_type) => match track_type {
+            TrackType::Oscillator => state.add_oscillator(),
+            TrackType::SineSynth => state.add_sine_synth(),
+        },
         Message::ChangeVolume(index, volume) => state.set_volume(index, volume),
+        Message::SelectTrack(index) => state.select_track(index),
+        Message::PlayNote(note) => {
+            dbg!("Iced: Got Message::PlayNote");
+            state.play_note(note)
+        }
     }
+}
+
+pub fn keyboard(_state: &AppState) -> Subscription<Message> {
+    keyboard::listen().filter_map(|event| match event {
+        keyboard::Event::KeyPressed {
+            key,
+            modified_key,
+            modifiers,
+            repeat,
+            ..
+        } => {
+            if repeat {
+                return None;
+            }
+
+            if let Character(key) = key.as_ref() {
+                match key {
+                    key if key.eq_ignore_ascii_case("c") => {
+                        dbg!("Iced: Received 'c'");
+                        return Some(Message::PlayNote(Note(60)));
+                    }
+
+                    key if key.eq_ignore_ascii_case("d") => {
+                        dbg!("Iced: Received 'd'");
+                        return Some(Message::PlayNote(Note(62)));
+                    }
+
+                    _ => (),
+                }
+            }
+
+            None
+        }
+        _ => None,
+    })
 }
 
 fn container_bg(

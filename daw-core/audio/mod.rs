@@ -3,6 +3,7 @@
 pub mod commands {
     //! Quick access to audio commands.
 
+    pub use crate::audio::midi::MidiCommand;
     pub use crate::audio::source::SourceCommand;
     pub use crate::audio::track::TrackCommand;
     pub use crate::audio::track::TrackMsg;
@@ -37,10 +38,10 @@ pub mod error {
     //! Quick access to audio errors.
 
     pub use crate::audio::engine::{CommandSendError, EngineError};
-    pub use crate::collections::HandleError;
 }
 
 pub mod engine;
+pub mod midi;
 pub mod source;
 pub mod track;
 

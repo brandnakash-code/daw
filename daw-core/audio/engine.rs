@@ -3,9 +3,9 @@
 use cpal::Stream;
 use cpal::traits::{DeviceTrait, HostTrait, StreamTrait};
 use rtrb::{Consumer, Producer, PushError, RingBuffer};
+use slotmap::HandleError;
 use thiserror::Error;
 
-use crate::audio::error::HandleError;
 use crate::audio::prelude::*;
 
 /// An error returned by the [`AudioEngine`].
@@ -43,7 +43,7 @@ impl From<PushError<TrackMsg>> for CommandSendError {
 
 /// A response from the [`Engine`](crate::audio::AudioEngine).
 #[derive(Debug)]
-pub(crate) enum EngineResponseInner {
+pub enum EngineResponseInner {
     TrackAdded(TrackHandle),
     TrackRemoved(Track),
     TrackRejected(Track),
@@ -57,28 +57,28 @@ pub struct EngineResponse {
 }
 
 impl EngineResponse {
-    pub(crate) const fn handle_reject(id: u64, err: HandleError) -> Self {
+    pub const fn handle_reject(id: u64, err: HandleError) -> Self {
         Self {
             id,
             response: EngineResponseInner::HandleRejected(err),
         }
     }
 
-    pub(crate) const fn track_reject(id: u64, track: Track) -> Self {
+    pub const fn track_reject(id: u64, track: Track) -> Self {
         Self {
             id,
             response: EngineResponseInner::TrackRejected(track),
         }
     }
 
-    pub(crate) const fn track_add(id: u64, handle: TrackHandle) -> Self {
+    pub const fn track_add(id: u64, handle: TrackHandle) -> Self {
         Self {
             id,
             response: EngineResponseInner::TrackAdded(handle),
         }
     }
 
-    pub(crate) const fn track_remove(id: u64, track: Track) -> Self {
+    pub const fn track_remove(id: u64, track: Track) -> Self {
         Self {
             id,
             response: EngineResponseInner::TrackRemoved(track),
@@ -86,12 +86,12 @@ impl EngineResponse {
     }
 
     #[must_use]
-    pub(crate) const fn response(&self) -> &EngineResponseInner {
+    pub const fn response(&self) -> &EngineResponseInner {
         &self.response
     }
 
     #[must_use]
-    pub(crate) fn unpack(self) -> (u64, EngineResponseInner) {
+    pub fn unpack(self) -> (u64, EngineResponseInner) {
         let Self { id, response } = self;
         (id, response)
     }
@@ -180,6 +180,8 @@ impl AudioEngine {
             .push(TrackMsg::track(id, handle, cmd))
             .map_err(CommandSendError::from)?;
 
+        dbg!("Engine: Command was sent");
+
         Ok(id)
     }
 
@@ -188,6 +190,7 @@ impl AudioEngine {
     /// # Errors
     /// Returns the command if the queue is full.
     pub fn send_track(&mut self, track: Track) -> Result<Id, CommandSendError> {
+        dbg!("Engine: Sending track");
         let id = self.next_id();
         self.cmd_tx
             .push(TrackMsg::add(id, track))
@@ -199,6 +202,7 @@ impl AudioEngine {
     /// Writes responses from the [`TrackManager`] into a buffer.
     pub fn receieve_responses(&mut self, responses: &mut Vec<EngineResponse>) {
         while let Ok(response) = self.response_rx.pop() {
+            dbg!("Engine: Received response");
             responses.push(response);
         }
     }
@@ -206,9 +210,9 @@ impl AudioEngine {
     /// Starts the stream, and leaks it to return a [`&'static mut Stream`].
     ///
     /// # Errors
-    /// Returns an [`EngineError`]
+    /// Returns an [`EngineError`] if the stream fails to start.
     pub fn run(&mut self) -> Result<&'static mut Stream, EngineError> {
-        println!("About to play stream...");
+        println!("Engine: Starting stream");
 
         if let Some(stream) = self.stream.take() {
             stream.play().map_err(|_err| EngineError::StreamStart)?;

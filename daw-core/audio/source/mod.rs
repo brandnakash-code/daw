@@ -8,6 +8,7 @@ use std::fmt::Debug;
 
 use crate::audio::Frequency;
 use crate::audio::Sample;
+use crate::audio::midi::MidiCommand;
 
 /// An command sent to the underlying [`AudioSource`].
 #[derive(Debug, Clone, Copy)]
@@ -22,5 +23,11 @@ pub trait AudioSource: Send + 'static + Debug {
     fn next_sample(&mut self) -> Sample;
 
     /// A command to be handled by the [`AudioSource`]
-    fn handle_command(&mut self, cmd: SourceCommand);
+    fn handle_command(&mut self, cmd: SourceCommand) {
+        match cmd {
+            _ => (),
+        }
+    }
+
+    fn handle_midi(&mut self, _cmd: MidiCommand) {}
 }

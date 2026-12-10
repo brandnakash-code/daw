@@ -1,16 +1,16 @@
-use std::collections::VecDeque;
+use std::collections::{HashMap, VecDeque};
 
 use cpal::Stream;
 
 use iced::{Task, Theme, theme};
 
 use crate::audio::error::CommandSendError;
+use crate::audio::midi::{MidiCommand, Note, SineSynth};
 use crate::audio::prelude::*;
 use crate::audio::source::Oscillator;
 
-use crate::collections::OrderedVec;
-use crate::gui;
 use crate::gui::track::{TrackState, percent_to_db};
+use crate::gui::{self, TrackType};
 
 /// The [`iced`] message describing an interaction.
 #[derive(Debug, Clone, Copy)]
@@ -18,21 +18,32 @@ pub enum Message {
     /// Exits the app.
     Exit,
 
-    /// Adds a track (hardcoded to [`Oscillator`] for now)
-    AddTrack,
+    /// Selects a track for MIDI.
+    SelectTrack(usize),
+
+    /// Adds a track.
+    AddTrack(TrackType),
 
     /// Changes the volume of a track given its index.
     ChangeVolume(usize, f32),
+
+    /// Plays a note
+    PlayNote(Note),
 }
 
 /// The [`iced`] app's state, holds all the front-end data.
 pub struct AppState {
-    tracks: OrderedVec<gui::Track>,
     engine: AudioEngine,
     _stream: &'static mut Stream,
+    theme: Theme,
+
+    tracks: HashMap<usize, gui::Track>,
+    ids: Vec<usize>,
+    next_id: usize,
+    selected_track: Option<usize>,
+
     received: Vec<EngineResponse>,
     pending: VecDeque<(TrackHandle, TrackMsg)>,
-    theme: Theme,
 }
 
 impl AppState {
@@ -42,35 +53,53 @@ impl AppState {
         let stream: &'static mut Stream = engine.run().expect("Failed to start stream");
 
         Self {
-            tracks: OrderedVec::with_capacity(256),
+            tracks: HashMap::new(),
+            ids: Vec::new(),
             engine,
             _stream: stream,
-            received: Vec::with_capacity(256),
-            pending: VecDeque::with_capacity(256),
+            received: Vec::new(),
+            pending: VecDeque::new(),
             theme,
+            next_id: 0,
+            selected_track: None,
         }
     }
 
-    pub(crate) fn theme(&self) -> &Theme {
+    pub fn theme(&self) -> &Theme {
         &self.theme
     }
 
-    pub(crate) fn add_track(&mut self, track: Track, name: String) -> Task<Message> {
-        let id = self.engine.send_track(track).unwrap();
-        let track = gui::Track::new(id, name);
-        self.tracks.push(track);
+    pub fn select_track(&mut self, index: usize) -> Task<Message> {
+        self.selected_track = Some(index);
         Task::none()
     }
 
-    pub(crate) fn add_oscillator(&mut self) -> Task<Message> {
+    pub fn add_track(&mut self, track: Track, name: String) -> Task<Message> {
+        dbg!("State: Adding track");
+        let id = self.engine.send_track(track).unwrap();
+        let track = gui::Track::new(id, name);
+        self.tracks.insert(self.next_id, track);
+        self.ids.push(self.next_id);
+        self.next_id += 1;
+        Task::none()
+    }
+
+    pub fn add_sine_synth(&mut self) -> Task<Message> {
+        self.add_track(
+            SineSynth::new(self.engine.sample_rate()).into(),
+            "Sine Synth".into(),
+        )
+    }
+
+    pub fn add_oscillator(&mut self) -> Task<Message> {
         self.add_track(
             Oscillator::new(440.0, self.engine.sample_rate()).into(),
             "Oscillator".into(),
         )
     }
 
-    pub(crate) fn set_volume(&mut self, index: usize, volume: f32) -> Task<Message> {
-        let track = &mut self.tracks[index];
+    pub fn set_volume(&mut self, index: usize, volume: f32) -> Task<Message> {
+        let track = self.tracks.get_mut(&index).unwrap();
         track.set_volume(volume);
 
         let volume = percent_to_db(volume, -60.0);
@@ -79,24 +108,49 @@ impl AppState {
         self.send_command(index, cmd)
     }
 
-    pub(crate) fn iter_tracks(&self) -> impl Iterator<Item = (usize, &gui::Track)> {
-        self.tracks.iter()
+    pub fn iter_tracks(&self) -> impl Iterator<Item = (usize, &gui::Track)> {
+        self.tracks.iter().map(|(&index, track)| (index, track))
+    }
+
+    pub fn play_note(&mut self, note: Note) -> Task<Message> {
+        if let Some(selected) = self.selected_track {
+            dbg!("State: Sending note command");
+            self.send_command(
+                selected,
+                TrackCommand::Midi(MidiCommand::NoteOn { note, velocity: 1 }),
+            )
+        } else {
+            Task::none()
+        }
+    }
+
+    pub fn track_ids(&self) -> &[usize] {
+        &self.ids
+    }
+
+    pub fn selected_track(&self) -> Option<usize> {
+        self.selected_track
     }
 
     fn send_command(&mut self, index: usize, cmd: TrackCommand) -> Task<Message> {
-        let track = &mut self.tracks[index];
+        dbg!("State (send_command): Entered");
+        let track = self.tracks.get_mut(&index).unwrap();
 
+        dbg!("State (send_command): Matching state");
         match track.state() {
             TrackState::Init(handle) => {
+                dbg!("State (send_command): Track specified was init");
                 let &handle = handle;
 
                 if let Err(err) = self.engine.send_command(handle, cmd) {
+                    dbg!("State(send_command): Command was not sent");
                     let CommandSendError(msg) = err;
                     self.pending.push_back((handle, msg));
                 }
             }
 
             TrackState::Uninit(..) => {
+                dbg!("State (send_command): Command is being cached");
                 track.cache(cmd).expect("Should be uninit");
             }
         }
@@ -112,7 +166,8 @@ impl AppState {
         }
     }
 
-    fn receieve_responses(&mut self) {
+    /// TODO: this function is not being called, ever.
+    pub fn receieve_responses(&mut self) {
         use crate::audio::engine::EngineResponseInner::{
             HandleRejected, TrackAdded, TrackRejected, TrackRemoved,
         };
@@ -120,21 +175,21 @@ impl AppState {
         self.engine.receieve_responses(&mut self.received);
         let mut resps = std::mem::take(&mut self.received);
 
+        if !resps.is_empty() {
+            dbg!("State: Handling responses");
+        }
+
         for resp in resps.drain(..) {
             let (id, resp) = resp.unpack();
 
             match resp {
-                TrackAdded(handle) => {
-                    self.init_track(id, handle);
-                }
+                TrackAdded(handle) => self.init_track(id, handle),
 
                 TrackRemoved(track) => drop(track),
 
-                TrackRejected(_track) => {
-                    panic!("Was unable to insert track.")
-                }
+                TrackRejected(_track) => panic!("Was unable to insert track."),
 
-                HandleRejected(_) => todo!(),
+                HandleRejected(err) => panic!("Handle was rejected: {}", err),
             }
         }
 
