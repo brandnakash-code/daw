@@ -2,7 +2,7 @@
 resolver = "3"
 members = [
     "daw-app",
-    "daw-core",
+    "daw-core", "slotmap",
 ]
 
 [workspace.package]
