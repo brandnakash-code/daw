@@ -27,8 +27,11 @@ pub enum Message {
     /// Changes the volume of a track given its index.
     ChangeVolume(usize, f32),
 
-    /// Plays a note
+    /// Plays a note.
     PlayNote(Note),
+
+    /// Release a note.
+    ReleaseNote(Note),
 }
 
 /// The [`iced`] app's state, holds all the front-end data.
@@ -119,6 +122,15 @@ impl AppState {
                 selected,
                 TrackCommand::Midi(MidiCommand::NoteOn { note, velocity: 1 }),
             )
+        } else {
+            Task::none()
+        }
+    }
+
+    pub fn release_note(&mut self, note: Note) -> Task<Message> {
+        if let Some(selected) = self.selected_track {
+            dbg!("State: Sending release note command");
+            self.send_command(selected, TrackCommand::Midi(MidiCommand::NoteOff { note }))
         } else {
             Task::none()
         }

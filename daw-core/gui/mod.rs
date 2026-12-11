@@ -7,13 +7,13 @@ mod track;
 mod utils;
 
 pub use appstate::*;
-use iced::keyboard::Key::Character;
 pub use track::Track;
 
 use utils::*;
 
 use iced::Alignment::Center;
 use iced::Length::Fill;
+use iced::keyboard::Key::Character;
 use iced::keyboard::key;
 use iced::widget::{
     Scrollable, Space, button, column, container, pick_list, row, scrollable, slider, text,
@@ -21,6 +21,52 @@ use iced::widget::{
 use iced::{Element, Subscription, Task, Theme, keyboard, window};
 
 use crate::audio::midi::Note;
+
+macro_rules! keybind {
+    (
+        $(
+            $key:expr => ($press:expr, $release:expr)
+        ),* $(,)?
+    ) => {
+        iced::keyboard::listen().filter_map(|event| match event {
+            iced::keyboard::Event::KeyPressed { key, repeat, .. } => {
+                if repeat {
+                    return None;
+                }
+
+                if let iced::keyboard::Key::Character(key) = key.as_ref() {
+                    match key {
+                        $(
+                            key if key.eq_ignore_ascii_case($key) => {
+                                return Some($press);
+                            }
+                        )*
+                        _ => (),
+                    }
+                }
+
+                None
+            }
+
+            iced::keyboard::Event::KeyReleased { key, .. } => {
+                if let iced::keyboard::Key::Character(key) = key.as_ref() {
+                    match key {
+                        $(
+                            key if key.eq_ignore_ascii_case($key) => {
+                                return Some($release);
+                            }
+                        )*
+                        _ => (),
+                    }
+                }
+
+                None
+            }
+
+            _ => None,
+        })
+    };
+}
 
 #[derive(Debug, PartialEq, Clone, Copy)]
 pub enum TrackType {
@@ -68,6 +114,7 @@ pub fn view(state: &AppState) -> Element<'_, Message> {
 /// The [`iced`] update function for the app.
 pub fn update(state: &mut AppState, message: Message) -> Task<Message> {
     dbg!("Iced: Updating state");
+    state.receieve_responses();
     match message {
         Message::Exit => window::latest().and_then(window::close),
         Message::AddTrack(track_type) => match track_type {
@@ -80,42 +127,24 @@ pub fn update(state: &mut AppState, message: Message) -> Task<Message> {
             dbg!("Iced: Got Message::PlayNote");
             state.play_note(note)
         }
+        Message::ReleaseNote(note) => {
+            dbg!("Iced: Got Message::RelaseNote");
+            state.release_note(note)
+        }
     }
 }
 
 pub fn keyboard(_state: &AppState) -> Subscription<Message> {
-    keyboard::listen().filter_map(|event| match event {
-        keyboard::Event::KeyPressed {
-            key,
-            modified_key,
-            modifiers,
-            repeat,
-            ..
-        } => {
-            if repeat {
-                return None;
-            }
-
-            if let Character(key) = key.as_ref() {
-                match key {
-                    key if key.eq_ignore_ascii_case("c") => {
-                        dbg!("Iced: Received 'c'");
-                        return Some(Message::PlayNote(Note(60)));
-                    }
-
-                    key if key.eq_ignore_ascii_case("d") => {
-                        dbg!("Iced: Received 'd'");
-                        return Some(Message::PlayNote(Note(62)));
-                    }
-
-                    _ => (),
-                }
-            }
-
-            None
-        }
-        _ => None,
-    })
+    keybind! {
+        "c" => (
+            Message::PlayNote(Note(60)),
+            Message::ReleaseNote(Note(60))
+        ),
+        "d" => (
+            Message::PlayNote(Note(62)),
+            Message::ReleaseNote(Note(62))
+        ),
+    }
 }
 
 fn container_bg(

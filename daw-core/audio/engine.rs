@@ -212,11 +212,11 @@ impl AudioEngine {
     /// # Errors
     /// Returns an [`EngineError`] if the stream fails to start.
     pub fn run(&mut self) -> Result<&'static mut Stream, EngineError> {
-        println!("Engine: Starting stream");
+        dbg!("Engine: Starting stream");
 
         if let Some(stream) = self.stream.take() {
             stream.play().map_err(|_err| EngineError::StreamStart)?;
-            println!("Stream.play() returned, leaking stream now!");
+            dbg!("Engine: Stream.play() returned, leaking stream now!");
             let stream: &'static mut Stream = Box::leak(Box::new(stream));
             return Ok(stream);
         }
