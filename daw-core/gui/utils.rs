@@ -75,6 +75,53 @@ pub fn track_slot((index, track): (usize, &gui::Track)) -> Container<'_, Message
     })
 }
 
+#[macro_export]
+macro_rules! keybind {
+    (
+        $(
+            $key:expr => ($press:expr, $release:expr)
+        ),* $(,)?
+    ) => {
+        iced::keyboard::listen().filter_map(|event| match event {
+            iced::keyboard::Event::KeyPressed { key, repeat, .. } => {
+                if repeat {
+                    return None;
+                }
+
+                if let iced::keyboard::Key::Character(key) = key.as_ref() {
+                    match key {
+                        $(
+                            key if key.eq_ignore_ascii_case($key) => {
+                                return Some($press);
+                            }
+                        )*
+                        _ => (),
+                    }
+                }
+
+                None
+            }
+
+            iced::keyboard::Event::KeyReleased { key, .. } => {
+                if let iced::keyboard::Key::Character(key) = key.as_ref() {
+                    match key {
+                        $(
+                            key if key.eq_ignore_ascii_case($key) => {
+                                return Some($release);
+                            }
+                        )*
+                        _ => (),
+                    }
+                }
+
+                None
+            }
+
+            _ => None,
+        })
+    };
+}
+
 /// Displays the colors in a theme's base and extended palettes in a grid.
 pub fn theme_color_grid(theme: &Theme) -> Element<'_, Message> {
     let palette = theme.palette();

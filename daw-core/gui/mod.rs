@@ -9,6 +9,8 @@ mod utils;
 pub use appstate::*;
 pub use track::Track;
 
+use crate::keybind;
+
 use utils::*;
 
 use iced::Alignment::Center;
@@ -21,52 +23,6 @@ use iced::widget::{
 use iced::{Element, Subscription, Task, Theme, keyboard, window};
 
 use crate::audio::midi::Note;
-
-macro_rules! keybind {
-    (
-        $(
-            $key:expr => ($press:expr, $release:expr)
-        ),* $(,)?
-    ) => {
-        iced::keyboard::listen().filter_map(|event| match event {
-            iced::keyboard::Event::KeyPressed { key, repeat, .. } => {
-                if repeat {
-                    return None;
-                }
-
-                if let iced::keyboard::Key::Character(key) = key.as_ref() {
-                    match key {
-                        $(
-                            key if key.eq_ignore_ascii_case($key) => {
-                                return Some($press);
-                            }
-                        )*
-                        _ => (),
-                    }
-                }
-
-                None
-            }
-
-            iced::keyboard::Event::KeyReleased { key, .. } => {
-                if let iced::keyboard::Key::Character(key) = key.as_ref() {
-                    match key {
-                        $(
-                            key if key.eq_ignore_ascii_case($key) => {
-                                return Some($release);
-                            }
-                        )*
-                        _ => (),
-                    }
-                }
-
-                None
-            }
-
-            _ => None,
-        })
-    };
-}
 
 #[derive(Debug, PartialEq, Clone, Copy)]
 pub enum TrackType {
@@ -128,14 +84,14 @@ pub fn update(state: &mut AppState, message: Message) -> Task<Message> {
             state.play_note(note)
         }
         Message::ReleaseNote(note) => {
-            dbg!("Iced: Got Message::RelaseNote");
+            dbg!("Iced: Got Message::ReleaseNote");
             state.release_note(note)
         }
     }
 }
 
 pub fn keyboard(_state: &AppState) -> Subscription<Message> {
-    keybind! {
+    keybind!{
         "c" => (
             Message::PlayNote(Note(60)),
             Message::ReleaseNote(Note(60))
