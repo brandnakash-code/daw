@@ -1,4 +1,3 @@
-//! All the GUI is handled here
 #![allow(unused_imports, reason = "No reason not to keep common imports")]
 
 mod appstate;
@@ -91,7 +90,7 @@ pub fn update(state: &mut AppState, message: Message) -> Task<Message> {
 }
 
 pub fn keyboard(_state: &AppState) -> Subscription<Message> {
-    keybind!{
+    keybind! {
         "c" => (
             Message::PlayNote(Note(60)),
             Message::ReleaseNote(Note(60))

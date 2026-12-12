@@ -1,5 +1,3 @@
-//! Contains all logic for the [`Track`], [`TrackManager`], and [`TrackPool`].
-
 use std::fmt::Display;
 
 use rtrb::{Consumer, Producer};
@@ -258,7 +256,7 @@ impl TrackPool {
     pub fn new(capacity: usize) -> Self {
         Self {
             tracks: SlotMap::with_capacity(capacity),
-            master_volume: 0.01,
+            master_volume: 0.1,
         }
     }
 

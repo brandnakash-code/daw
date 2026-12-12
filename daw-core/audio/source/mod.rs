@@ -1,5 +1,3 @@
-//! Contains every [`AudioSource`].
-
 mod oscillator;
 
 pub use oscillator::*;
@@ -29,5 +27,6 @@ pub trait AudioSource: Send + 'static + Debug {
         }
     }
 
+    /// Optionally handle Midi.
     fn handle_midi(&mut self, _cmd: MidiCommand) {}
 }

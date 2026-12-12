@@ -1,5 +1,3 @@
-//! Midi Handling
-
 mod sine_synth;
 pub use sine_synth::*;
 
@@ -7,9 +5,9 @@ pub const MAX_VOICES: usize = 16;
 
 use std::fmt::Debug;
 
-use crate::audio::{Frequency, Sample, SampleRate};
+use crate::audio::{Frequency, Sample, source::AudioSource};
 
-/// Represents a note in scientific note notation.
+/// A note in scientific note notation.
 #[allow(missing_docs, reason = "obvious")]
 #[non_exhaustive]
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -21,7 +19,7 @@ impl Note {
     }
 }
 
-/// Represents a command sent to a midi track.
+/// A command sent to a midi track.
 #[allow(missing_docs, reason = "obvious")]
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum MidiCommand {
@@ -30,16 +28,21 @@ pub enum MidiCommand {
     NoteOff { note: Note },
 }
 
+/// A single voice in a [`MidiSource`].
 pub trait Voice {
-    fn new(sample_rate: SampleRate) -> Self;
-
     fn is_empty(&self) -> bool;
 
     fn note(&self) -> Option<Note>;
 
     fn next_sample(&mut self) -> Sample;
 
-    fn play_note(&mut self, note: Note, _velocity: u8);
+    fn play_note(&mut self, note: Note, velocity: u8);
 
-    fn stop_playing_note(&mut self);
+    fn stop_note(&mut self);
+}
+
+pub trait MidiSource: AudioSource {
+    fn play_note(&mut self, note: Note, velocity: u8);
+
+    fn stop_note(&mut self, note: Note);
 }

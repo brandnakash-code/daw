@@ -171,14 +171,23 @@ impl AppState {
     }
 
     fn init_track(&mut self, id: u64, handle: TrackHandle) {
+        let mut cached_commands = Vec::new();
+
         for (_, track) in self.tracks.iter_mut() {
             if track.id().is_some_and(|x| x == id) {
-                track.init(handle);
+                cached_commands = track.init(handle);
+                break;
+            }
+        }
+
+        for cmd in cached_commands {
+            if let Err(err) = self.engine.send_command(handle, cmd) {
+                let CommandSendError(msg) = err;
+                self.pending.push_back((handle, msg));
             }
         }
     }
 
-    /// TODO: this function is not being called, ever.
     pub fn receieve_responses(&mut self) {
         use crate::audio::engine::EngineResponseInner::{
             HandleRejected, TrackAdded, TrackRejected, TrackRemoved,

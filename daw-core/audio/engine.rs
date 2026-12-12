@@ -1,5 +1,3 @@
-//! Holds all the logic for the [`AudioEngine`].
-
 use cpal::Stream;
 use cpal::traits::{DeviceTrait, HostTrait, StreamTrait};
 use rtrb::{Consumer, Producer, PushError, RingBuffer};

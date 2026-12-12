@@ -1,7 +1,4 @@
-//! The module where all of the audio processing occurs
-
 pub mod commands {
-    //! Quick access to audio commands.
 
     pub use crate::audio::midi::MidiCommand;
     pub use crate::audio::source::SourceCommand;
@@ -10,7 +7,6 @@ pub mod commands {
 }
 
 pub mod prelude {
-    //! Quick access to common items.
 
     use crate::audio;
     #[allow(clippy::wildcard_imports, reason = "For re-export convenience")]
@@ -35,8 +31,6 @@ pub mod prelude {
 }
 
 pub mod error {
-    //! Quick access to audio errors.
-
     pub use crate::audio::engine::{CommandSendError, EngineError};
 }
 
