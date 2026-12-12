@@ -19,3 +19,4 @@ icon!(play_arrow);
 icon!(skip_next);
 icon!(skip_previous);
 icon!(delete);
+icon!(plus);

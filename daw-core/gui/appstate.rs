@@ -32,6 +32,9 @@ pub enum Message {
 
     /// Release a note.
     ReleaseNote(Note),
+
+    /// Shows the track selection panel.
+    ShowTrackSelection,
 }
 
 /// The [`iced`] app's state, holds all the front-end data.
@@ -40,13 +43,15 @@ pub struct AppState {
     _stream: &'static mut Stream,
     theme: Theme,
 
+    received: Vec<EngineResponse>,
+    pending: VecDeque<(TrackHandle, TrackMsg)>,
+
     tracks: HashMap<usize, gui::Track>,
     ids: Vec<usize>,
     next_id: usize,
     selected_track: Option<usize>,
 
-    received: Vec<EngineResponse>,
-    pending: VecDeque<(TrackHandle, TrackMsg)>,
+    is_showing_track_choices: bool,
 }
 
 impl AppState {
@@ -65,7 +70,22 @@ impl AppState {
             theme,
             next_id: 0,
             selected_track: None,
+            is_showing_track_choices: false,
         }
+    }
+
+    pub fn is_showing_track_choices(&self) -> bool {
+        self.is_showing_track_choices
+    }
+
+    pub fn hide_track_choices(&mut self) -> Task<Message> {
+        self.is_showing_track_choices = false;
+        Task::none()
+    }
+
+    pub fn show_track_choices(&mut self) -> Task<Message> {
+        self.is_showing_track_choices = true;
+        Task::none()
     }
 
     pub fn theme(&self) -> &Theme {

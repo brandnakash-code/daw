@@ -6,37 +6,40 @@ use iced::Length::{Fill, Shrink};
 
 use iced::border::Radius;
 use iced::widget::{
-    Container, Grid, Scrollable, Space, button, column, container, row, rule, scrollable, slider,
-    text,
+    Column, Container, Grid, Scrollable, Space, button, column, container, row, rule, scrollable,
+    slider, text,
 };
 use iced::{Background, Color, Element, Theme};
 
-pub fn track_panel(state: &AppState) -> Container<'_, Message> {
-    container(scrollable({
-        let divider = || Space::new().height(4);
+pub fn track_panel(state: &AppState) -> Column<'_, Message> {
+    column!(
+        container(button(icons::plus()).on_press(Message::ShowTrackSelection)),
+        container(scrollable({
+            let divider = || Space::new().height(4);
 
-        let mut rows = column!(divider()).width(Fill);
+            let mut rows = column!(divider()).width(Fill);
 
-        for track in state.iter_tracks() {
-            rows = rows.push(track_slot(track)).push(divider());
-        }
+            for track in state.iter_tracks() {
+                rows = rows.push(track_slot(track)).push(divider());
+            }
 
-        rows
-    }))
-    .height(Fill)
-    .center_x(Fill)
-    .style(|theme: &Theme| {
-        let pallete = theme.extended_palette();
+            rows
+        }))
+        .height(Fill)
+        .center_x(Fill)
+        .style(|theme: &Theme| {
+            let pallete = theme.extended_palette();
 
-        container::Style {
-            background: Some(Background::Color(pallete.background.strongest.color)),
-            border: iced::Border {
-                radius: Radius::new(25),
+            container::Style {
+                background: Some(Background::Color(pallete.background.strongest.color)),
+                border: iced::Border {
+                    radius: Radius::new(25),
+                    ..Default::default()
+                },
                 ..Default::default()
-            },
-            ..Default::default()
-        }
-    })
+            }
+        })
+    )
 }
 
 #[rustfmt::skip]
@@ -72,6 +75,15 @@ pub fn track_slot((index, track): (usize, &gui::Track)) -> Container<'_, Message
             text_color: Some(palette.background.weak.text),
             ..container::Style::default()
         }
+    })
+}
+
+pub fn track_choices(state: &AppState) -> Option<Column<'_, Message>> {
+    state.is_showing_track_choices().then(|| {
+        column!(
+            button("Oscillator").on_press(Message::AddTrack(TrackType::Oscillator)),
+            button("Sine Synth").on_press(Message::AddTrack(TrackType::SineSynth))
+        )
     })
 }
 

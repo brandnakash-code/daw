@@ -43,25 +43,29 @@ impl fmt::Display for TrackType {
 /// The [`iced`] view function for the app.
 pub fn view(state: &AppState) -> Element<'_, Message> {
     // utils::theme_color_grid(state.theme())
-    column!(
+    row!(
 
-        container(row![
+        track_choices(state),
+        
+        column!(
 
-            button(icons::skip_previous()),
-            button(icons::play_arrow()),
-            button(icons::skip_next()),
-            pick_list([TrackType::Oscillator, TrackType::SineSynth], None::<TrackType>, Message::AddTrack),
-            pick_list(state.track_ids(), state.selected_track(), Message::SelectTrack)
+            container(row![
 
-        ]).center_x(Fill).center_y(80).style(container_bg(|p| p.background.neutral.color)),
+                button(icons::skip_previous()),
+                button(icons::play_arrow()),
+                button(icons::skip_next()),
+                pick_list(state.track_ids(), state.selected_track(), Message::SelectTrack)
 
-        row![
+            ]).center_x(Fill).center_y(80).style(container_bg(|p| p.background.neutral.color)),
 
-            container(track_panel(state).width(280)).padding(10),
-            container(Space::new()).width(Fill).style(container_bg(|p| p.background.strongest.color))
+            row![
 
-        ]
+                container(track_panel(state).width(280)).padding(10),
+                container(Space::new()).width(Fill).style(container_bg(|p| p.background.strongest.color))
 
+            ]
+        
+        ),
 
     ).into()
 }
@@ -72,10 +76,13 @@ pub fn update(state: &mut AppState, message: Message) -> Task<Message> {
     state.receieve_responses();
     match message {
         Message::Exit => window::latest().and_then(window::close),
-        Message::AddTrack(track_type) => match track_type {
-            TrackType::Oscillator => state.add_oscillator(),
-            TrackType::SineSynth => state.add_sine_synth(),
-        },
+        Message::AddTrack(track_type) => {
+            let _ = state.hide_track_choices();
+            match track_type {
+                TrackType::Oscillator => state.add_oscillator(),
+                TrackType::SineSynth => state.add_sine_synth(),
+            }
+        }
         Message::ChangeVolume(index, volume) => state.set_volume(index, volume),
         Message::SelectTrack(index) => state.select_track(index),
         Message::PlayNote(note) => {
@@ -86,6 +93,7 @@ pub fn update(state: &mut AppState, message: Message) -> Task<Message> {
             dbg!("Iced: Got Message::ReleaseNote");
             state.release_note(note)
         }
+        Message::ShowTrackSelection => state.show_track_choices(),
     }
 }
 
