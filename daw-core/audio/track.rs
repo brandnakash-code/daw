@@ -1,4 +1,6 @@
 use std::fmt::Display;
+use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
 
 use rtrb::{Consumer, Producer};
 use slotmap::{Handle, HandleError, SlotMap};
@@ -55,6 +57,11 @@ impl Track {
         }
 
         self.source.next_sample() * self.gain
+    }
+
+    #[must_use]
+    pub fn is_midi(&self) -> bool {
+        self.source.is_midi()
     }
 
     pub fn handle_command(&mut self, cmd: TrackCommand) {
@@ -155,12 +162,16 @@ pub struct TrackManager {
 
 impl TrackManager {
     /// Initalizes a new [`TrackManager`] using a commmand receiver and a response returner.
-    pub fn new(commands: Consumer<TrackMsg>, responses: Producer<EngineResponse>) -> Self {
+    pub fn new(
+        commands: Consumer<TrackMsg>,
+        responses: Producer<EngineResponse>,
+        is_paused: &Arc<AtomicBool>,
+    ) -> Self {
         Self {
             commands,
             responses,
             pending_response: None,
-            tracks: TrackPool::default(),
+            tracks: TrackPool::new(TRACK_CAPACITY, is_paused),
         }
     }
 
@@ -248,15 +259,17 @@ impl TrackManager {
 pub struct TrackPool {
     tracks: SlotMap<Track>,
     master_volume: Gain,
+    is_paused: Arc<AtomicBool>,
 }
 
 impl TrackPool {
     /// Initializes given a capacity.
     #[must_use]
-    pub fn new(capacity: usize) -> Self {
+    pub fn new(capacity: usize, is_paused: &Arc<AtomicBool>) -> Self {
         Self {
             tracks: SlotMap::with_capacity(capacity),
             master_volume: 0.1,
+            is_paused: Arc::clone(is_paused),
         }
     }
 
@@ -301,24 +314,24 @@ impl TrackPool {
 
     /// Returns the next [`Sample`].
     pub fn next_sample(&mut self) -> Sample {
-        (self
-            .tracks
-            .iter_mut()
-            .map(|(_, track)| track.next_sample())
-            .sum::<Sample>()
-            * self.master_volume)
-            .tanh()
+        let collect_samples = |(_, track): (_, &mut Track)| {
+            if self.is_paused.load(Ordering::Acquire) {
+                if track.is_midi() {
+                    return track.next_sample();
+                }
+
+                return 0.0;
+            }
+
+            track.next_sample()
+        };
+
+        (self.tracks.iter_mut().map(collect_samples).sum::<Sample>() * self.master_volume).tanh()
     }
 
     /// # Errors
     /// Returns a [`track::HandleError`] if the handle is stale or points to an empty slot.
     pub fn remove(&mut self, handle: TrackHandle) -> Result<Track, HandleError> {
         self.tracks.remove(handle)
-    }
-}
-
-impl Default for TrackPool {
-    fn default() -> Self {
-        Self::new(TRACK_CAPACITY)
     }
 }

@@ -61,6 +61,8 @@ impl Track {
         }
     }
 
+    /// # Errors
+    /// Returns the [`TrackCommand`] if the track was cached.
     pub fn cache(&mut self, cmd: TrackCommand) -> Result<(), TrackCommand> {
         let TrackState::Uninit(_, ref mut cmds) = self.state else {
             return Err(cmd);

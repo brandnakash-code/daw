@@ -1,3 +1,6 @@
+use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
+
 use cpal::Stream;
 use cpal::traits::{DeviceTrait, HostTrait, StreamTrait};
 use rtrb::{Consumer, Producer, PushError, RingBuffer};
@@ -55,6 +58,7 @@ pub struct EngineResponse {
 }
 
 impl EngineResponse {
+    #[must_use]
     pub const fn handle_reject(id: u64, err: HandleError) -> Self {
         Self {
             id,
@@ -62,6 +66,7 @@ impl EngineResponse {
         }
     }
 
+    #[must_use]
     pub const fn track_reject(id: u64, track: Track) -> Self {
         Self {
             id,
@@ -69,6 +74,7 @@ impl EngineResponse {
         }
     }
 
+    #[must_use]
     pub const fn track_add(id: u64, handle: TrackHandle) -> Self {
         Self {
             id,
@@ -76,6 +82,7 @@ impl EngineResponse {
         }
     }
 
+    #[must_use]
     pub const fn track_remove(id: u64, track: Track) -> Self {
         Self {
             id,
@@ -102,6 +109,7 @@ pub struct AudioEngine {
     cmd_tx: Producer<TrackMsg>,
     response_rx: Consumer<EngineResponse>,
     next_id: Id,
+    is_paused: Arc<AtomicBool>,
 }
 
 impl AudioEngine {
@@ -127,8 +135,9 @@ impl AudioEngine {
 
         let (cmd_tx, cmd_rx) = RingBuffer::<TrackMsg>::new(capacity);
         let (response_tx, response_rx) = RingBuffer::<EngineResponse>::new(capacity);
+        let is_paused = Arc::new(AtomicBool::new(false));
 
-        let mut track_manager = TrackManager::new(cmd_rx, response_tx);
+        let mut track_manager = TrackManager::new(cmd_rx, response_tx, &is_paused);
 
         let stream = device
             .build_output_stream(
@@ -156,6 +165,7 @@ impl AudioEngine {
             cmd_tx,
             response_rx,
             next_id: 0,
+            is_paused,
         })
     }
 
@@ -255,5 +265,17 @@ impl AudioEngine {
         let cmd = TrackCommand::Source(SourceCommand::SetFrequency(frequency));
 
         self.send_command(handle, cmd)
+    }
+
+    pub fn pause(&mut self) {
+        self.is_paused.store(true, Ordering::Release);
+    }
+
+    pub fn play(&mut self) {
+        self.is_paused.store(false, Ordering::Relaxed);
+    }
+
+    pub fn is_paused(&self) -> bool {
+        self.is_paused.load(Ordering::Acquire)
     }
 }

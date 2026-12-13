@@ -78,6 +78,7 @@ pub struct SineSynth {
 }
 
 impl SineSynth {
+    #[must_use]
     pub fn new(sample_rate: SampleRate) -> Self {
         Self {
             voices: std::array::from_fn(|_| SineSynthVoice::new(sample_rate)),
@@ -123,6 +124,10 @@ impl AudioSource for SineSynth {
                 // Drop the note if full for now.
             }
         }
+    }
+
+    fn is_midi(&self) -> bool {
+        true
     }
 }
 

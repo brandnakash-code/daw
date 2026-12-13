@@ -35,6 +35,12 @@ pub enum Message {
 
     /// Shows the track selection panel.
     ShowTrackSelection,
+
+    /// Pauses playback.
+    Pause,
+
+    /// Plays playback.
+    Play,
 }
 
 /// The [`iced`] app's state, holds all the front-end data.
@@ -55,7 +61,11 @@ pub struct AppState {
 }
 
 impl AppState {
-    /// Initializees a new [`AppState`].
+    /// Initializes a new [`AppState`].
+    ///
+    /// # Panics
+    /// Panics if the [`AudioEngine`] fails to build or the [`Stream`] fails to run.
+    #[must_use]
     pub fn new(theme: Theme) -> Self {
         let mut engine = AudioEngine::build(u16::MAX as usize).expect("Failed to build engine");
         let stream: &'static mut Stream = engine.run().expect("Failed to start stream");
@@ -74,8 +84,89 @@ impl AppState {
         }
     }
 
-    pub fn is_showing_track_choices(&self) -> bool {
+    pub const fn is_showing_track_choices(&self) -> bool {
         self.is_showing_track_choices
+    }
+
+    pub const fn theme(&self) -> &Theme {
+        &self.theme
+    }
+
+    pub fn iter_tracks(&self) -> impl Iterator<Item = (usize, &gui::Track)> {
+        self.tracks.iter().map(|(&index, track)| (index, track))
+    }
+
+    pub fn is_paused(&self) -> bool {
+        self.engine.is_paused()
+    }
+
+    fn init_track(&mut self, id: u64, handle: TrackHandle) {
+        let mut cached_commands = Vec::new();
+
+        for track in self.tracks.values_mut() {
+            if track.id().is_some_and(|x| x == id) {
+                cached_commands = track.init(handle);
+                break;
+            }
+        }
+
+        for cmd in cached_commands {
+            if let Err(err) = self.engine.send_command(handle, cmd) {
+                let CommandSendError(msg) = err;
+                self.pending.push_back((handle, msg));
+            }
+        }
+    }
+
+    /// # Panics
+    /// Panics if the track is failed to be inserted or a handle was rejected.
+    pub fn receieve_responses(&mut self) {
+        use crate::audio::engine::EngineResponseInner::{
+            HandleRejected, TrackAdded, TrackRejected, TrackRemoved,
+        };
+
+        self.engine.receieve_responses(&mut self.received);
+        let mut resps = std::mem::take(&mut self.received);
+
+        if !resps.is_empty() {
+            dbg!("State: Handling responses");
+        }
+
+        for resp in resps.drain(..) {
+            let (id, resp) = resp.unpack();
+
+            match resp {
+                TrackAdded(handle) => self.init_track(id, handle),
+
+                TrackRemoved(track) => drop(track),
+
+                TrackRejected(_track) => panic!("Was unable to insert track."),
+
+                HandleRejected(err) => panic!("Handle was rejected: {err}"),
+            }
+        }
+
+        self.received = resps;
+    }
+
+    // All the functions called by Iced go after here.
+
+    pub fn pause(&mut self) -> Task<Message> {
+        self.engine.pause();
+        Task::none()
+    }
+
+    pub fn play(&mut self) -> Task<Message> {
+        self.engine.play();
+        Task::none()
+    }
+
+    pub fn track_ids(&self) -> &[usize] {
+        &self.ids
+    }
+
+    pub const fn selected_track(&self) -> Option<usize> {
+        self.selected_track
     }
 
     pub fn hide_track_choices(&mut self) -> Task<Message> {
@@ -88,15 +179,13 @@ impl AppState {
         Task::none()
     }
 
-    pub fn theme(&self) -> &Theme {
-        &self.theme
-    }
-
     pub fn select_track(&mut self, index: usize) -> Task<Message> {
         self.selected_track = Some(index);
         Task::none()
     }
 
+    /// # Panics
+    /// Panics if the message fails to send.
     pub fn add_track(&mut self, track: Track, name: String) -> Task<Message> {
         dbg!("State: Adding track");
         let id = self.engine.send_track(track).unwrap();
@@ -121,6 +210,8 @@ impl AppState {
         )
     }
 
+    /// # Panics
+    /// Panics if the message fails to send.
     pub fn set_volume(&mut self, index: usize, volume: f32) -> Task<Message> {
         let track = self.tracks.get_mut(&index).unwrap();
         track.set_volume(volume);
@@ -129,10 +220,6 @@ impl AppState {
         let cmd = TrackCommand::SetVolume(volume);
 
         self.send_command(index, cmd)
-    }
-
-    pub fn iter_tracks(&self) -> impl Iterator<Item = (usize, &gui::Track)> {
-        self.tracks.iter().map(|(&index, track)| (index, track))
     }
 
     pub fn play_note(&mut self, note: Note) -> Task<Message> {
@@ -154,14 +241,6 @@ impl AppState {
         } else {
             Task::none()
         }
-    }
-
-    pub fn track_ids(&self) -> &[usize] {
-        &self.ids
-    }
-
-    pub fn selected_track(&self) -> Option<usize> {
-        self.selected_track
     }
 
     fn send_command(&mut self, index: usize, cmd: TrackCommand) -> Task<Message> {
@@ -188,52 +267,5 @@ impl AppState {
         }
 
         Task::none()
-    }
-
-    fn init_track(&mut self, id: u64, handle: TrackHandle) {
-        let mut cached_commands = Vec::new();
-
-        for (_, track) in self.tracks.iter_mut() {
-            if track.id().is_some_and(|x| x == id) {
-                cached_commands = track.init(handle);
-                break;
-            }
-        }
-
-        for cmd in cached_commands {
-            if let Err(err) = self.engine.send_command(handle, cmd) {
-                let CommandSendError(msg) = err;
-                self.pending.push_back((handle, msg));
-            }
-        }
-    }
-
-    pub fn receieve_responses(&mut self) {
-        use crate::audio::engine::EngineResponseInner::{
-            HandleRejected, TrackAdded, TrackRejected, TrackRemoved,
-        };
-
-        self.engine.receieve_responses(&mut self.received);
-        let mut resps = std::mem::take(&mut self.received);
-
-        if !resps.is_empty() {
-            dbg!("State: Handling responses");
-        }
-
-        for resp in resps.drain(..) {
-            let (id, resp) = resp.unpack();
-
-            match resp {
-                TrackAdded(handle) => self.init_track(id, handle),
-
-                TrackRemoved(track) => drop(track),
-
-                TrackRejected(_track) => panic!("Was unable to insert track."),
-
-                HandleRejected(err) => panic!("Handle was rejected: {}", err),
-            }
-        }
-
-        self.received = resps;
     }
 }

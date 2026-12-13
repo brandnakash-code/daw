@@ -30,7 +30,9 @@ impl AudioSource for Oscillator {
         }
     }
 
-    fn handle_midi(&mut self, _cmd: crate::audio::midi::MidiCommand) {}
+    fn is_midi(&self) -> bool {
+        false
+    }
 }
 
 impl Oscillator {

@@ -182,6 +182,7 @@ pub fn theme_color_grid(theme: &Theme) -> Element<'_, Message> {
         .into()
 }
 
+#[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
 fn theme_color_cell((name, color): (String, Color)) -> Element<'static, Message> {
     let label = format!(
         "{name}  #{:02X}{:02X}{:02X}{:02X}",

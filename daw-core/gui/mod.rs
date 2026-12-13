@@ -8,9 +8,10 @@ mod utils;
 pub use appstate::*;
 pub use track::Track;
 
+use crate::gui::icons::pause;
 use crate::keybind;
 
-use utils::*;
+use utils::{track_choices, track_panel};
 
 use iced::Alignment::Center;
 use iced::Length::Fill;
@@ -42,17 +43,23 @@ impl fmt::Display for TrackType {
 #[rustfmt::skip]
 /// The [`iced`] view function for the app.
 pub fn view(state: &AppState) -> Element<'_, Message> {
+    let (pause_icon, pause_message) = if state.is_paused() {
+        (icons::play_arrow(), Message::Play)
+    } else {
+        (icons::pause(), Message::Pause)
+    };
+
     // utils::theme_color_grid(state.theme())
-    row!(
+    row![
 
         track_choices(state),
         
-        column!(
+        column![
 
             container(row![
 
                 button(icons::skip_previous()),
-                button(icons::play_arrow()),
+                button(pause_icon).on_press(pause_message),
                 button(icons::skip_next()),
                 pick_list(state.track_ids(), state.selected_track(), Message::SelectTrack)
 
@@ -65,9 +72,9 @@ pub fn view(state: &AppState) -> Element<'_, Message> {
 
             ]
         
-        ),
+        ],
 
-    ).into()
+    ].into()
 }
 
 /// The [`iced`] update function for the app.
@@ -76,6 +83,7 @@ pub fn update(state: &mut AppState, message: Message) -> Task<Message> {
     state.receieve_responses();
     match message {
         Message::Exit => window::latest().and_then(window::close),
+
         Message::AddTrack(track_type) => {
             let _ = state.hide_track_choices();
             match track_type {
@@ -83,17 +91,26 @@ pub fn update(state: &mut AppState, message: Message) -> Task<Message> {
                 TrackType::SineSynth => state.add_sine_synth(),
             }
         }
+
         Message::ChangeVolume(index, volume) => state.set_volume(index, volume),
+
         Message::SelectTrack(index) => state.select_track(index),
+
         Message::PlayNote(note) => {
             dbg!("Iced: Got Message::PlayNote");
             state.play_note(note)
         }
+
         Message::ReleaseNote(note) => {
             dbg!("Iced: Got Message::ReleaseNote");
             state.release_note(note)
         }
+
         Message::ShowTrackSelection => state.show_track_choices(),
+
+        Message::Pause => state.pause(),
+
+        Message::Play => state.play(),
     }
 }
 

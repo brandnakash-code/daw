@@ -21,12 +21,10 @@ pub trait AudioSource: Send + 'static + Debug {
     fn next_sample(&mut self) -> Sample;
 
     /// A command to be handled by the [`AudioSource`]
-    fn handle_command(&mut self, cmd: SourceCommand) {
-        match cmd {
-            _ => (),
-        }
-    }
+    fn handle_command(&mut self, _cmd: SourceCommand) {}
 
     /// Optionally handle Midi.
     fn handle_midi(&mut self, _cmd: MidiCommand) {}
+
+    fn is_midi(&self) -> bool;
 }

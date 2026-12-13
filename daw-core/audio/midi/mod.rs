@@ -14,8 +14,9 @@ use crate::audio::{Frequency, Sample, source::AudioSource};
 pub struct Note(pub u8);
 
 impl Note {
+    #[must_use]
     pub fn to_freq(&self) -> Frequency {
-        440.0 * 2.0_f32.powf((self.0 as f32 - 69.0) / 12.0_f32)
+        440.0 * 2.0_f32.powf((f32::from(self.0) - 69.0) / 12.0_f32)
     }
 }
 
