@@ -74,7 +74,6 @@ impl Voice for SineSynthVoice {
 #[derive(Debug)]
 pub struct SineSynth {
     voices: [SineSynthVoice; MAX_VOICES],
-    sample_rate: SampleRate,
 }
 
 impl SineSynth {
@@ -82,7 +81,6 @@ impl SineSynth {
     pub fn new(sample_rate: SampleRate) -> Self {
         Self {
             voices: std::array::from_fn(|_| SineSynthVoice::new(sample_rate)),
-            sample_rate,
         }
     }
 }

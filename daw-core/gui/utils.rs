@@ -135,6 +135,7 @@ macro_rules! keybind {
 }
 
 /// Displays the colors in a theme's base and extended palettes in a grid.
+#[allow(dead_code)]
 pub fn theme_color_grid(theme: &Theme) -> Element<'_, Message> {
     let palette = theme.palette();
     let extended = theme.extended_palette();
@@ -182,6 +183,7 @@ pub fn theme_color_grid(theme: &Theme) -> Element<'_, Message> {
         .into()
 }
 
+#[allow(dead_code)]
 #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
 fn theme_color_cell((name, color): (String, Color)) -> Element<'static, Message> {
     let label = format!(

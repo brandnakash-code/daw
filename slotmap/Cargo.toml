@@ -2,11 +2,11 @@
 name = "slotmap"
 version.workspace = true
 edition.workspace = true
-description.workspace = true
 license.workspace = true
 repository.workspace = true
-keywords.workspace = true
-categories.workspace = true
+
+[lints.clippy]
+cargo_common_metadata = { level = "allow", priority = 1 }
 
 [dependencies]
 thiserror = "*"

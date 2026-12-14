@@ -2,17 +2,15 @@
 resolver = "3"
 members = [
     "daw-app",
-    "daw-core", "slotmap",
+    "daw-core",
+    "slotmap",
 ]
 
 [workspace.package]
 version = "0.1.0"
 edition = "2024"
-description = "A DAW made in rust"
 license = "GPL=3.0"
 repository = "https://github.com/brandnakash-code/daw"
-keywords = ["audio", "daw"]
-categories = ["multimedia::audio"]
 
 [workspace.dependencies]
 iced = {version = "0.14.0", features = ["svg"]}
@@ -21,4 +19,3 @@ iced = {version = "0.14.0", features = ["svg"]}
 lto = true
 codegen-units = 1
 strip = true
-

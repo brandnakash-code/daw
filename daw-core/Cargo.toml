@@ -2,11 +2,8 @@
 name = "daw"
 version.workspace = true
 edition.workspace = true
-description.workspace = true
 license.workspace = true
 repository.workspace = true
-keywords.workspace = true
-categories.workspace = true
 
 [lib]
 path = "lib.rs"
@@ -21,10 +18,6 @@ rustc-hash = "2.1.3"
 take_mut = "0.2.2"
 slotmap = { path = "../slotmap" }
 
-[lints.rust]
-missing_docs = "allow"
-dead_code = "allow"
-
 [lints.clippy]
 pedantic = "warn"
 perf = "warn"
@@ -32,3 +25,4 @@ complexity = "warn"
 cargo = "warn"
 missing_const_for_fn = "warn"
 multiple_crate_versions = { level = "allow", priority = 1 }
+cargo_common_metadata = { level = "allow", priority = 1 }
