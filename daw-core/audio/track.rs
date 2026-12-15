@@ -8,12 +8,14 @@ use slotmap::{Handle, HandleError, SlotMap};
 use crate::audio::commands::SourceCommand;
 use crate::audio::midi::MidiCommand;
 use crate::audio::prelude::*;
+use crate::audio::source::PlanarAudioBuffer;
 
-/// An alias for a [`GenHandle`] for a [`Track`] in a [`TrackPool`].
+/// An alias for a [`Handle`] for a [`Track`] in a [`TrackManager`].
 pub type TrackHandle = Handle;
 
 const TRACK_CAPACITY: usize = 256;
 const MAX_COMMANDS: usize = 16;
+const MAX_FRAMES: usize = 512;
 
 /// A command sent to a [`Track`].
 #[derive(Debug, Clone, Copy)]
@@ -157,7 +159,12 @@ pub struct TrackManager {
     commands: Consumer<TrackMsg>,
     responses: Producer<EngineResponse>,
     pending_response: Option<EngineResponse>,
-    tracks: TrackPool,
+    tracks: SlotMap<Track>,
+    master_volume: Gain,
+    is_paused: Arc<AtomicBool>,
+    channels: usize,
+    master_buffer: PlanarAudioBuffer,
+    scratch_buffer: PlanarAudioBuffer,
 }
 
 impl TrackManager {
@@ -166,12 +173,18 @@ impl TrackManager {
         commands: Consumer<TrackMsg>,
         responses: Producer<EngineResponse>,
         is_paused: &Arc<AtomicBool>,
+        channels: usize,
     ) -> Self {
         Self {
             commands,
             responses,
             pending_response: None,
-            tracks: TrackPool::new(TRACK_CAPACITY, is_paused),
+            tracks: SlotMap::with_capacity(TRACK_CAPACITY),
+            master_volume: 0.1,
+            is_paused: Arc::clone(is_paused),
+            channels,
+            master_buffer: PlanarAudioBuffer::new(channels, MAX_FRAMES),
+            scratch_buffer: PlanarAudioBuffer::new(channels, MAX_FRAMES),
         }
     }
 
@@ -197,7 +210,7 @@ impl TrackManager {
             match cmd.msg {
                 Track(handle, track_cmd) => {
                     dbg!("TrackManager: Received track command.");
-                    if let Err(err) = self.tracks.handle_command(handle, track_cmd) {
+                    if let Err(err) = self.handle_track_command(handle, track_cmd) {
                         self.send_or_pend(EngineResponse::handle_reject(id, err));
                     }
                 }
@@ -249,71 +262,23 @@ impl TrackManager {
         }
     }
 
-    /// Returns the next [`Sample`].
-    pub fn next_sample(&mut self) -> Sample {
-        self.tracks.next_sample()
-    }
-}
-
-/// Contains all the tracks using a [`GenSparseVec`].
-pub struct TrackPool {
-    tracks: SlotMap<Track>,
-    master_volume: Gain,
-    is_paused: Arc<AtomicBool>,
-}
-
-impl TrackPool {
-    /// Initializes given a capacity.
-    #[must_use]
-    pub fn new(capacity: usize, is_paused: &Arc<AtomicBool>) -> Self {
-        Self {
-            tracks: SlotMap::with_capacity(capacity),
-            master_volume: 0.1,
-            is_paused: Arc::clone(is_paused),
-        }
-    }
-
-    /// Inserts a track into the collection.
-    ///
-    /// # Errors
-    /// Returns the track if the collection is full.
-    pub fn insert(&mut self, track: Track) -> Result<TrackHandle, Track> {
-        self.tracks.insert(track)
-    }
-
-    /// Returns a reference to the track at the handle.
-    ///
-    /// # Errors
-    /// Returns a [`track::HandleError`] if the handle is stale or points to an empty slot.
-    pub fn get(&self, handle: TrackHandle) -> Result<&Track, HandleError> {
-        self.tracks.get(handle)
-    }
-
-    /// Returns a mutable reference to the track at the handle.
-    ///
-    /// # Errors
-    /// Returns a [`track::HandleError`] if the handle is stale or points to an empty slot.
-    pub fn get_mut(&mut self, handle: TrackHandle) -> Result<&mut Track, HandleError> {
-        self.tracks.get_mut(handle)
-    }
-
     /// Gives a [`Command`](TrackCommand) to a [`Track`].
     ///
     /// # Errors
     /// Returns a [`track::HandleError`] if the handle is stale or points to an empty slot.
-    pub fn handle_command(
+    fn handle_track_command(
         &mut self,
         handle: TrackHandle,
         cmd: TrackCommand,
     ) -> Result<(), HandleError> {
         dbg!("Handling command.");
-        let track = self.get_mut(handle)?;
+        let track = self.tracks.get_mut(handle)?;
         track.handle_command(cmd);
         Ok(())
     }
 
     /// Returns the next [`Sample`].
-    pub fn next_sample(&mut self) -> Sample {
+    fn next_sample(&mut self) -> Sample {
         let collect_samples = |(_, track): (_, &mut Track)| {
             if self.is_paused.load(Ordering::Acquire) {
                 if track.is_midi() {
@@ -329,9 +294,21 @@ impl TrackPool {
         (self.tracks.iter_mut().map(collect_samples).sum::<Sample>() * self.master_volume).tanh()
     }
 
-    /// # Errors
-    /// Returns a [`track::HandleError`] if the handle is stale or points to an empty slot.
-    pub fn remove(&mut self, handle: TrackHandle) -> Result<Track, HandleError> {
-        self.tracks.remove(handle)
+    // Data is a interspaced audio buffer
+    pub fn process_block(&mut self, data: &mut [f32]) {
+        if self.channels == 0 {
+            data.fill(0.0);
+            return;
+        }
+
+        for (_, track) in &mut self.tracks {
+            todo!()
+        }
+
+        for frame in data.chunks_mut(self.channels) {
+            let value = self.next_sample();
+            // Assigns the same sample to every channel (output)
+            frame.fill(value);
+        }
     }
 }

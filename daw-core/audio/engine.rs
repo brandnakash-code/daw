@@ -137,21 +137,14 @@ impl AudioEngine {
         let (response_tx, response_rx) = RingBuffer::<EngineResponse>::new(capacity);
         let is_paused = Arc::new(AtomicBool::new(false));
 
-        let mut track_manager = TrackManager::new(cmd_rx, response_tx, &is_paused);
+        let mut track_manager = TrackManager::new(cmd_rx, response_tx, &is_paused, channels);
 
         let stream = device
             .build_output_stream(
                 config.config(),
                 move |data: &mut [f32], _| {
                     track_manager.handle_commands();
-
-                    for frame in data.chunks_mut(channels) {
-                        let value = track_manager.next_sample();
-
-                        for sample in frame {
-                            *sample = value;
-                        }
-                    }
+                    track_manager.process_block(data);
                 },
                 |err| eprintln!("Audio error: {err}"),
                 None,

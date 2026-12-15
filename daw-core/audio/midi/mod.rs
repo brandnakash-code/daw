@@ -1,7 +1,7 @@
 mod sine_synth;
 pub use sine_synth::*;
 
-pub const MAX_VOICES: usize = 16;
+pub const MAX_VOICES: usize = 64;
 
 use std::fmt::Debug;
 
