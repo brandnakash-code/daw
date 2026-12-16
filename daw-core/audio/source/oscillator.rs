@@ -1,5 +1,6 @@
 use crate::audio::commands::SourceCommand;
 use crate::audio::prelude::*;
+use crate::audio::source::PlanarAudioBuffer;
 
 /// A sine wave [`AudioSource`].
 #[derive(Debug)]
@@ -10,16 +11,20 @@ pub struct Oscillator {
 }
 
 impl AudioSource for Oscillator {
-    fn next_sample(&mut self) -> Sample {
-        let value = (self.phase * 2.0 * std::f32::consts::PI).sin();
+    fn process_block(&mut self, scratch: &mut PlanarAudioBuffer, frames: usize) {
+        for frame in 0..frames {
+            let sample = (self.phase * 2.0 * std::f32::consts::PI).sin();
 
-        self.phase += self.frequency / self.sample_rate;
+            self.phase += self.frequency / self.sample_rate;
 
-        if self.phase >= 1.0 {
-            self.phase -= 1.0;
+            if self.phase >= 1.0 {
+                self.phase -= 1.0;
+            }
+
+            for channel in 0..scratch.num_channels() {
+                scratch[channel][frame] = sample;
+            }
         }
-
-        value
     }
 
     fn handle_command(&mut self, cmd: SourceCommand) {

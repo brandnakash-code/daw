@@ -1,7 +1,7 @@
 use crate::audio::SampleRate;
 use crate::audio::midi::{MAX_VOICES, MidiSource, Note, Voice};
 use crate::audio::prelude::*;
-use crate::audio::source::{AudioSource, SourceCommand};
+use crate::audio::source::{AudioSource, PlanarAudioBuffer, SourceCommand};
 
 use super::MidiCommand;
 
@@ -86,14 +86,18 @@ impl SineSynth {
 }
 
 impl AudioSource for SineSynth {
-    fn next_sample(&mut self) -> Sample {
-        let mut sum = 0.0;
+    fn process_block(&mut self, scratch: &mut PlanarAudioBuffer, frames: usize) {
+        for frame_idx in 0..frames {
+            let mut sample = 0.0;
 
-        for voice in &mut self.voices {
-            sum += voice.next_sample();
+            for voice in &mut self.voices {
+                sample += voice.next_sample();
+            }
+
+            for channel_idx in 0..scratch.num_channels() {
+                scratch[channel_idx][frame_idx] = sample;
+            }
         }
-
-        sum
     }
 
     fn handle_command(&mut self, _cmd: SourceCommand) {}

@@ -1,5 +1,4 @@
 pub mod commands {
-
     pub use crate::audio::midi::MidiCommand;
     pub use crate::audio::source::SourceCommand;
     pub use crate::audio::track::TrackCommand;
@@ -7,7 +6,6 @@ pub mod commands {
 }
 
 pub mod prelude {
-
     use crate::audio;
     #[allow(clippy::wildcard_imports, reason = "For re-export convenience")]
     use crate::audio::*;

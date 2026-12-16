@@ -8,6 +8,7 @@ use slotmap::HandleError;
 use thiserror::Error;
 
 use crate::audio::prelude::*;
+use crate::audio::source::InterspacedAudioBuffer;
 
 /// An error returned by the [`AudioEngine`].
 #[derive(Error, Debug)]
@@ -142,9 +143,14 @@ impl AudioEngine {
         let stream = device
             .build_output_stream(
                 config.config(),
-                move |data: &mut [f32], _| {
+                move |output: &mut [f32], _| {
                     track_manager.handle_commands();
-                    track_manager.process_block(data);
+
+                    let frames = output.len() / channels;
+
+                    let mut output = InterspacedAudioBuffer::from(output);
+
+                    track_manager.process_block(&mut output, frames);
                 },
                 |err| eprintln!("Audio error: {err}"),
                 None,

@@ -1,6 +1,6 @@
 use std::fmt::Display;
 use std::sync::Arc;
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::AtomicBool;
 
 use rtrb::{Consumer, Producer};
 use slotmap::{Handle, HandleError, SlotMap};
@@ -8,14 +8,14 @@ use slotmap::{Handle, HandleError, SlotMap};
 use crate::audio::commands::SourceCommand;
 use crate::audio::midi::MidiCommand;
 use crate::audio::prelude::*;
-use crate::audio::source::PlanarAudioBuffer;
+use crate::audio::source::{InterspacedAudioBuffer, PlanarAudioBuffer};
 
 /// An alias for a [`Handle`] for a [`Track`] in a [`TrackManager`].
 pub type TrackHandle = Handle;
 
 const TRACK_CAPACITY: usize = 256;
 const MAX_COMMANDS: usize = 16;
-const MAX_FRAMES: usize = 512;
+pub const MAX_FRAMES: usize = 512;
 
 /// A command sent to a [`Track`].
 #[derive(Debug, Clone, Copy)]
@@ -41,7 +41,7 @@ pub enum TrackCommand {
 pub struct Track {
     source: Box<dyn AudioSource>,
     gain: Gain,
-    is_paused: bool,
+    is_muted: bool,
 }
 
 impl Track {
@@ -49,16 +49,24 @@ impl Track {
         Self {
             source: Box::new(source),
             gain: 0.1,
-            is_paused: false,
+            is_muted: false,
         }
     }
 
-    pub fn next_sample(&mut self) -> Sample {
-        if self.is_paused {
-            return 0.0;
+    pub fn process_block(&mut self, scratch: &mut PlanarAudioBuffer, frames: usize) {
+        if self.is_muted {
+            // Scratch buffer is cleared before passed through,
+            // so no need to write '0's
+            return;
         }
 
-        self.source.next_sample() * self.gain
+        self.source.process_block(scratch, frames);
+
+        for channel in scratch.iter_mut() {
+            for sample in channel.iter_mut().take(frames) {
+                *sample *= self.gain;
+            }
+        }
     }
 
     #[must_use]
@@ -78,9 +86,9 @@ impl Track {
 
             SetVolume(volume) => self.gain = volume,
 
-            Pause => self.is_paused = true,
+            Pause => self.is_muted = true,
 
-            Unpause => self.is_paused = false,
+            Unpause => self.is_muted = false,
         }
     }
 }
@@ -90,7 +98,7 @@ impl<Source: AudioSource + 'static + Send> From<Source> for Track {
         Track {
             source: Box::new(value),
             gain: 1.0,
-            is_paused: false,
+            is_muted: false,
         }
     }
 }
@@ -183,8 +191,8 @@ impl TrackManager {
             master_volume: 0.1,
             is_paused: Arc::clone(is_paused),
             channels,
-            master_buffer: PlanarAudioBuffer::new(channels, MAX_FRAMES),
-            scratch_buffer: PlanarAudioBuffer::new(channels, MAX_FRAMES),
+            master_buffer: PlanarAudioBuffer::new(channels),
+            scratch_buffer: PlanarAudioBuffer::new(channels),
         }
     }
 
@@ -277,38 +285,37 @@ impl TrackManager {
         Ok(())
     }
 
-    /// Returns the next [`Sample`].
-    fn next_sample(&mut self) -> Sample {
-        let collect_samples = |(_, track): (_, &mut Track)| {
-            if self.is_paused.load(Ordering::Acquire) {
-                if track.is_midi() {
-                    return track.next_sample();
-                }
+    // /// Returns the next [`Sample`].
+    // fn next_sample(&mut self) -> Sample {
+    //     let collect_samples = |(_, track): (_, &mut Track)| {
+    //         if self.is_paused.load(Ordering::Acquire) {
+    //             if track.is_midi() {
+    //                 return track.next_sample();
+    //             }
 
-                return 0.0;
-            }
+    //             return 0.0;
+    //         }
 
-            track.next_sample()
-        };
+    //         track.next_sample()
+    //     };
 
-        (self.tracks.iter_mut().map(collect_samples).sum::<Sample>() * self.master_volume).tanh()
-    }
+    //     (self.tracks.iter_mut().map(collect_samples).sum::<Sample>() * self.master_volume).tanh()
+    // }
 
-    // Data is a interspaced audio buffer
-    pub fn process_block(&mut self, data: &mut [f32]) {
+    pub fn process_block(&mut self, output: &mut InterspacedAudioBuffer, frames: usize) {
         if self.channels == 0 {
-            data.fill(0.0);
+            output.fill(0.0);
             return;
         }
 
+        self.master_buffer.clear(frames);
         for (_, track) in &mut self.tracks {
-            todo!()
+            self.scratch_buffer.clear(frames);
+            track.process_block(&mut self.scratch_buffer, frames);
+
+            self.master_buffer.add_from(&self.scratch_buffer);
         }
 
-        for frame in data.chunks_mut(self.channels) {
-            let value = self.next_sample();
-            // Assigns the same sample to every channel (output)
-            frame.fill(value);
-        }
+        output.write(self.channels, &self.master_buffer);
     }
 }
